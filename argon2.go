@@ -1,10 +1,16 @@
-// Package argon2 provides a convenience wrapper around Go's argon2 package.
-// Currently supported only Argon2id.
-// Argon2 was the winner of the Password Hashing Competition
-// that makes it easier to securely derive strong keys from weak
-// inputs (i.e. user passwords).
-// The package provides password generation, constant-time comparison and
-// parameter upgrading for argon2 derived keys.
+// Package argon2 provides Argon2id password hashing and constant-time
+// verification via [NewHash] and [Check], alongside [Cost], [Calibrate], and
+// [NeedsRehash] following the Go API accepted in golang/go#16971.
+//
+// Hashes are encoded in the standard PHC string format
+// ($argon2id$v=19$m=...,t=...,p=...$salt$hash), while [Check] and [Cost] also
+// verify legacy v0.1 strings. For advanced configuration, [Hasher] adds
+// opt-in bcrypt migration ([Hasher.AcceptBcrypt]), HMAC-SHA256 peppering with
+// key rotation ([Pepper]), and configurable resource bounds ([Limits]).
+//
+// The v0.1 API ([GenerateFromPassword], [CompareHashAndPassword], [Params],
+// [DefaultParams], and [GenerateRandomBytes]) is retained as deprecated
+// wrappers for existing callers.
 package argon2
 
 import (

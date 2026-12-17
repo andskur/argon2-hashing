@@ -48,10 +48,20 @@ type Hasher struct {
 	SaltLen  uint32 // 0 means 16
 	KeyLen   uint32 // 0 means 32; minimum 32 on write
 
-	Pepper        *Pepper
+	Pepper *Pepper
+	// RequirePepper rejects unpeppered hashes during NewHash and Check with
+	// ErrPepperRequired. Because bcrypt hashes cannot carry a pepper, Check
+	// also rejects bcrypt hashes with ErrPepperRequired when RequirePepper is
+	// true. Deployments migrating bcrypt users at login must keep
+	// RequirePepper false until bcrypt migration finishes, then enable it.
 	RequirePepper bool
-	AcceptBcrypt  bool
-	Limits        Limits // zero value means DefaultLimits
+	// AcceptBcrypt enables verification of $2a$, $2b$, and $2y$ bcrypt hashes
+	// in Check and NeedsRehash (which always reports true for valid bcrypt
+	// hashes) so users can be migrated to Argon2id at login. When
+	// RequirePepper is true, Check rejects bcrypt hashes with
+	// ErrPepperRequired.
+	AcceptBcrypt bool
+	Limits       Limits // zero value means DefaultLimits
 }
 
 // Pepper configures an application-wide secret key applied to passwords
