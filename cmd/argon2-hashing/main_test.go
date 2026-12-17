@@ -238,6 +238,25 @@ func TestGoldenHash(t *testing.T) {
 		}
 	})
 
+	t.Run("empty password rejected", func(t *testing.T) {
+		for _, tc := range []struct {
+			name  string
+			stdin string
+		}{
+			{"empty stdin", ""},
+			{"lone LF", "\n"},
+			{"lone CRLF", "\r\n"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "32"}, tc.stdin)
+				if code != 2 || stdout != "" {
+					t.Fatalf("code=%d stdout=%q, want code 2 and empty stdout", code, stdout)
+				}
+				assertGolden(t, "hash_empty_password.stderr", stderr)
+			})
+		}
+	})
+
 	t.Run("pepper file success", func(t *testing.T) {
 		key := bytes.Repeat([]byte{0x42}, 32)
 		pepperPath := writePepperKeyFile(t, key)
@@ -544,6 +563,22 @@ func TestGoldenVerify(t *testing.T) {
 		assertGolden(t, "verify_invalid_hash.stderr", stderr)
 	})
 
+	t.Run("empty password still accepted by verify", func(t *testing.T) {
+		emptyHash, err := argon2.NewHash("", 1, 32)
+		if err != nil {
+			t.Fatalf("NewHash(\"\"): %v", err)
+		}
+		code, stdout, stderr := runCLI([]string{"verify", emptyHash}, "\n")
+		if code != 0 || stdout != "" || stderr != "" {
+			t.Fatalf("match: code=%d stdout=%q stderr=%q", code, stdout, stderr)
+		}
+		code, stdout, stderr = runCLI([]string{"verify", emptyHash}, "nonempty\n")
+		if code != 1 || stdout != "" {
+			t.Fatalf("mismatch: code=%d stdout=%q", code, stdout)
+		}
+		assertGolden(t, "verify_mismatch.stderr", stderr)
+	})
+
 	t.Run("missing hash and extra positional arg exit 2", func(t *testing.T) {
 		code, stdout, stderr := runCLI([]string{"verify"}, pw+"\n")
 		if code != 2 || stdout != "" {
@@ -652,10 +687,34 @@ func TestGoldenInspect(t *testing.T) {
 			wantStdout: "inspect_phc_low_ok.stdout",
 		},
 		{
-			name:       "PHC peppered",
+			name:       "PHC peppered without pepper-id",
 			args:       []string{"inspect", testPHCPepper},
 			wantCode:   0,
 			wantStdout: "inspect_phc_pepper.stdout",
+		},
+		{
+			name:       "PHC peppered matching pepper-id after hash",
+			args:       []string{"inspect", testPHCPepper, "--pepper-id", "prod-1"},
+			wantCode:   0,
+			wantStdout: "inspect_phc_pepper_match.stdout",
+		},
+		{
+			name:       "PHC peppered matching pepper-id before hash",
+			args:       []string{"inspect", "--pepper-id", "prod-1", testPHCPepper},
+			wantCode:   0,
+			wantStdout: "inspect_phc_pepper_match.stdout",
+		},
+		{
+			name:       "PHC peppered mismatched pepper-id",
+			args:       []string{"inspect", testPHCPepper, "--pepper-id", "prod-2"},
+			wantCode:   0,
+			wantStdout: "inspect_phc_pepper.stdout",
+		},
+		{
+			name:       "PHC invalid pepper-id",
+			args:       []string{"inspect", testPHCPepper, "--pepper-id", "BAD"},
+			wantCode:   2,
+			wantStderr: "inspect_bad_pepper_id.stderr",
 		},
 		{
 			name:       "legacy v0.1",

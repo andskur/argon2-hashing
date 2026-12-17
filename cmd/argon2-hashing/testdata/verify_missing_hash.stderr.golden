@@ -5,5 +5,5 @@ Usage:
 
 Flags:
   -accept-bcrypt     accept bcrypt ($2a$, $2b$, $2y$) hashes
-  -pepper-file file  path to raw pepper key file (>= 32 bytes)
+  -pepper-file file  path to raw pepper key file (>= 32 bytes; read byte-for-byte, trailing newline included)
   -pepper-id id      pepper key identifier (1-16 chars, [a-z0-9-])

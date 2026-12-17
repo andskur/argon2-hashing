@@ -1,8 +1,11 @@
 inspect: expected 1 positional argument (HASH), got 0
 
 Usage:
-  argon2-hashing inspect HASH [-t 3] [-m 65536]
+  argon2-hashing inspect HASH [-t 3] [-m 65536] [--pepper-id ID]
 
 Flags:
   -t uint            target Argon2id time cost (>= 1) (default 3)
   -m uint            target Argon2id memory cost in KiB (>= 32) (default 65536)
+  -pepper-id id      active pepper ID for needs_rehash check (1-16 chars, [a-z0-9-])
+
+Without -pepper-id, any peppered hash reports needs_rehash: true.

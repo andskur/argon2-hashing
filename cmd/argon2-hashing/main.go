@@ -149,6 +149,10 @@ func runHash(
 		fmt.Fprintf(stderr, "hash: %v\n", err)
 		return 2
 	}
+	if password == "" {
+		fmt.Fprintln(stderr, "hash: empty password")
+		return 2
+	}
 
 	h := &argon2.Hasher{
 		Time:     uint32(timeCost),
@@ -282,8 +286,10 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 
 	var targetTime uint64
 	var targetMemory uint64
+	var pepperID string
 	fs.Uint64Var(&targetTime, "t", uint64(argon2.RecommendedTime), "")
 	fs.Uint64Var(&targetMemory, "m", uint64(argon2.RecommendedMemory), "")
+	fs.StringVar(&pepperID, "pepper-id", "", "")
 
 	pos, err := parseArgsFlexible(fs, args)
 	if errors.Is(err, flag.ErrHelp) {
@@ -311,7 +317,19 @@ func runInspect(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "inspect: %v\n", err)
 		return 2
 	}
-	rehash, err := argon2.NeedsRehash(hashArg, uint32(targetTime), uint32(targetMemory))
+	var rehash bool
+	if pepperID != "" {
+		// Placeholder 32-byte key used solely for NeedsRehash ID comparison; never hashes.
+		h := &argon2.Hasher{
+			Time:     uint32(targetTime),
+			MemoryKB: uint32(targetMemory),
+			Threads:  argon2.RecommendedThreads,
+			Pepper:   &argon2.Pepper{ID: pepperID, Key: make([]byte, 32)},
+		}
+		rehash, err = h.NeedsRehash(hashArg)
+	} else {
+		rehash, err = argon2.NeedsRehash(hashArg, uint32(targetTime), uint32(targetMemory))
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "inspect: %v\n", err)
 		return 2
@@ -546,7 +564,7 @@ func printHashUsage(w io.Writer) {
 Flags:
   -t uint            Argon2id time cost (iterations, >= 1) (default 3)
   -m uint            Argon2id memory cost in KiB (>= 32) (default 65536)
-  -pepper-file file  path to raw pepper key file (>= 32 bytes)
+  -pepper-file file  path to raw pepper key file (>= 32 bytes; read byte-for-byte, trailing newline included)
   -pepper-id id      pepper key identifier (1-16 chars, [a-z0-9-])
 `)
 }
@@ -557,7 +575,7 @@ func printVerifyUsage(w io.Writer) {
 
 Flags:
   -accept-bcrypt     accept bcrypt ($2a$, $2b$, $2y$) hashes
-  -pepper-file file  path to raw pepper key file (>= 32 bytes)
+  -pepper-file file  path to raw pepper key file (>= 32 bytes; read byte-for-byte, trailing newline included)
   -pepper-id id      pepper key identifier (1-16 chars, [a-z0-9-])
 `)
 }
@@ -574,10 +592,13 @@ Flags:
 
 func printInspectUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage:
-  argon2-hashing inspect HASH [-t 3] [-m 65536]
+  argon2-hashing inspect HASH [-t 3] [-m 65536] [--pepper-id ID]
 
 Flags:
   -t uint            target Argon2id time cost (>= 1) (default 3)
   -m uint            target Argon2id memory cost in KiB (>= 32) (default 65536)
+  -pepper-id id      active pepper ID for needs_rehash check (1-16 chars, [a-z0-9-])
+
+Without -pepper-id, any peppered hash reports needs_rehash: true.
 `)
 }
