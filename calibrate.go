@@ -12,6 +12,11 @@ var (
 	calibrationSalt     = make([]byte, defaultSaltLen)
 )
 
+const (
+	calibrationBatchTarget = 10 * stdtime.Millisecond
+	calibrationMaxBatch    = 1024
+)
+
 // Calibrate measures Argon2id execution time on the current hardware and
 // returns a time cost parameter (in iterations) suitable for achieving the
 // target duration t at memoryKB KiB of memory and RecommendedThreads (4).
@@ -26,6 +31,14 @@ var (
 // pass at time cost 1 already exceeds t, Calibrate returns 1 and
 // ErrCalibration.
 func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
+	return calibrateWith(t, memoryKB, func(timeCost uint32) stdtime.Duration {
+		start := stdtime.Now()
+		_ = xargon2.IDKey(calibrationPassword, calibrationSalt, timeCost, memoryKB, RecommendedThreads, defaultKeyLen)
+		return stdtime.Since(start)
+	})
+}
+
+func calibrateWith(t stdtime.Duration, memoryKB uint32, runPass func(timeCost uint32) stdtime.Duration) (uint32, error) {
 	if t <= 0 || uint64(memoryKB) < 8*uint64(RecommendedThreads) {
 		return 0, ErrInvalidParams
 	}
@@ -34,17 +47,31 @@ func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
 	}
 
 	// Step 1: One warm-up run at t=1.
-	_ = xargon2.IDKey(calibrationPassword, calibrationSalt, 1, memoryKB, RecommendedThreads, defaultKeyLen)
+	_ = runPass(1)
 
 	// Step 2: Time three runs at t=1 and take the median.
 	var samples [3]stdtime.Duration
 	for i := range samples {
-		start := stdtime.Now()
-		_ = xargon2.IDKey(calibrationPassword, calibrationSalt, 1, memoryKB, RecommendedThreads, defaultKeyLen)
-		samples[i] = stdtime.Since(start)
+		samples[i] = runPass(1)
 	}
 	slices.Sort(samples[:])
 	d1 := samples[1]
+
+	// If single-pass runs measure as non-positive under a coarse timer tick,
+	// accumulate runs at t=1 until cumulative duration reaches 10ms.
+	if d1 <= 0 {
+		var batchElapsed stdtime.Duration
+		var batchCount int
+		for batchCount < calibrationMaxBatch && batchElapsed < calibrationBatchTarget {
+			batchElapsed += runPass(1)
+			batchCount++
+		}
+		if batchElapsed > 0 {
+			d1 = max(batchElapsed/stdtime.Duration(batchCount), 1)
+		} else {
+			d1 = 0
+		}
+	}
 
 	// Step 3: Target shorter than one pass.
 	if d1 > t {
@@ -64,24 +91,24 @@ func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
 		est = uint32(est64)
 	}
 
-	for est > 1 {
-		start := stdtime.Now()
-		_ = xargon2.IDKey(calibrationPassword, calibrationSalt, est, memoryKB, RecommendedThreads, defaultKeyLen)
-		elapsed := stdtime.Since(start)
-		if elapsed <= t {
-			break
+	if est > 1 {
+		for {
+			elapsed := runPass(est)
+			if elapsed <= t {
+				break
+			}
+			if est == 1 {
+				return 1, ErrCalibration
+			}
+			next := uint32(float64(est) * float64(t) / float64(elapsed))
+			if next >= est {
+				next = est - 1
+			}
+			if next < 1 {
+				next = 1
+			}
+			est = next
 		}
-		var next uint32
-		if elapsed > 0 {
-			next = uint32(int64(est) * int64(t) / int64(elapsed))
-		}
-		if next >= est {
-			next = est - 1
-		}
-		if next < 1 {
-			next = 1
-		}
-		est = next
 	}
 
 	// Step 5: Return the calibrated time cost.
