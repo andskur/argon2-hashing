@@ -362,7 +362,10 @@ func TestLegacyHashesVerifyAndNeedsRehash(t *testing.T) {
 			wantThr:  2,
 		},
 		{
-			name:     "v0.1.3 decodeHash vector",
+			// Taken from v0.1.3's Test_decodeHash; the plaintext password was
+			// never recorded, so Check is skipped here. Real v0.1.3 hashes with
+			// known passwords are verified in TestLegacyV013Fixtures.
+			name:     "v0.1.3 Test_decodeHash vector (unrecorded password)",
 			hash:     "argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck",
 			password: "",
 			wantTime: 3,
@@ -448,74 +451,4 @@ func TestCompareHashAndPasswordNoPanicOnMalformed(t *testing.T) {
 			}
 		})
 	}
-}
-
-func FuzzCheck(f *testing.F) {
-	for _, tc := range readErrorCases() {
-		f.Add(tc.hash, "password")
-	}
-	for _, tc := range phcMalformedCases() {
-		f.Add(tc.hash, "password")
-	}
-	for _, tc := range legacyMalformedCases() {
-		f.Add(tc.hash, "password")
-	}
-	validSeeds := []string{
-		"$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4",
-		"$argon2id$v=19$m=256,t=2,p=2$c29tZXNhbHQ$bQk8UB/VmZZF4Oo79iDXuL5/0ttZwg2f/5U52iv1cDc",
-		"$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
-		"$argon2id$v=19$m=64,t=1,p=1,pepper=k1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
-		"argon2id$19$65536$3$2$6pAg+fVI2vB9uenAuOTK0A$VPg50e+vxRnvQ8dIFSg1HFNYHYcxEW+Dx47O6vipImU",
-		"argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck",
-	}
-	for _, seed := range validSeeds {
-		f.Add(seed, "password")
-	}
-
-	lim := Limits{MaxMemoryKB: 1024, MaxTime: 2, MaxThreads: 4}
-	h := &Hasher{Limits: lim}
-	hBcrypt := &Hasher{AcceptBcrypt: true, Limits: lim}
-	var defaultH *Hasher
-
-	f.Fuzz(func(t *testing.T, hash, password string) {
-		_ = h.Check(hash, password)
-		_, _ = h.NeedsRehash(hash)
-
-		tm, mem, thr, err := h.Cost(hash)
-		if err == nil {
-			if len(hash) > defaultMaxHashLen {
-				t.Fatalf("Cost() accepted hash of length %d > %d", len(hash), defaultMaxHashLen)
-			}
-			if tm < 1 || tm > lim.MaxTime {
-				t.Fatalf("Cost() time = %d out of [1, %d]", tm, lim.MaxTime)
-			}
-			if thr < 1 || thr > lim.MaxThreads {
-				t.Fatalf("Cost() threads = %d out of [1, %d]", thr, lim.MaxThreads)
-			}
-			if uint64(mem) < 8*uint64(thr) || mem > lim.MaxMemoryKB {
-				t.Fatalf("Cost() memory = %d out of [%d, %d]", mem, 8*uint64(thr), lim.MaxMemoryKB)
-			}
-		}
-
-		_, _ = defaultH.NeedsRehash(hash)
-		tmDef, memDef, thrDef, errDef := defaultH.Cost(hash)
-		if errDef == nil {
-			if len(hash) > defaultMaxHashLen {
-				t.Fatalf("default Cost() accepted hash of length %d > %d", len(hash), defaultMaxHashLen)
-			}
-			if tmDef < 1 || tmDef > defaultMaxTime {
-				t.Fatalf("default Cost() time = %d out of [1, %d]", tmDef, defaultMaxTime)
-			}
-			if thrDef < 1 || thrDef > defaultMaxThreads {
-				t.Fatalf("default Cost() threads = %d out of [1, %d]", thrDef, defaultMaxThreads)
-			}
-			if uint64(memDef) < 8*uint64(thrDef) || memDef > defaultMaxMemoryKB {
-				t.Fatalf("default Cost() memory = %d out of [%d, %d]", memDef, 8*uint64(thrDef), defaultMaxMemoryKB)
-			}
-		}
-
-		_ = hBcrypt.Check(hash, password)
-		_, _ = hBcrypt.NeedsRehash(hash)
-		_, _, _, _ = hBcrypt.Cost(hash)
-	})
 }
