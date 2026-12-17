@@ -1,7 +1,11 @@
 package argon2
 
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+)
+
 // validatePepper validates a Pepper configuration.
-// Full pepper HMAC-SHA256 support is implemented in SF-319.
 func validatePepper(p *Pepper) error {
 	if p == nil {
 		return nil
@@ -10,32 +14,46 @@ func validatePepper(p *Pepper) error {
 		return ErrInvalidParams
 	}
 	for id, key := range p.Previous {
-		if !isValidPepperID(id) || len(key) < 32 {
+		if !isValidPepperID(id) || id == p.ID || len(key) < 32 {
 			return ErrInvalidParams
 		}
 	}
 	return nil
 }
 
+// hmacPepper computes HMAC-SHA256(key, password) as the pre-hashed Argon2 input.
+func hmacPepper(key []byte, password string) []byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte(password))
+	return mac.Sum(nil)
+}
+
 // applyPepperWrite applies the configured pepper to password for hashing.
-// Full pepper HMAC-SHA256 support is implemented in SF-319.
 func applyPepperWrite(p *Pepper, password string) (pepperID string, input []byte, err error) {
 	if p == nil {
 		return "", []byte(password), nil
 	}
-	return "", nil, ErrInvalidParams
+	return p.ID, hmacPepper(p.Key, password), nil
 }
 
 // applyPepperRead resolves the pepper input for verifying a stored hash.
-// Full pepper HMAC-SHA256 support is implemented in SF-319.
 func applyPepperRead(p *Pepper, requirePepper bool, pepperID string, password string) ([]byte, error) {
-	if pepperID != "" {
+	if pepperID == "" {
+		if requirePepper {
+			return nil, ErrPepperRequired
+		}
+		return []byte(password), nil
+	}
+	if p == nil {
 		return nil, ErrUnknownPepper
 	}
-	if requirePepper {
-		return nil, ErrPepperRequired
+	if pepperID == p.ID {
+		return hmacPepper(p.Key, password), nil
 	}
-	return []byte(password), nil
+	if key, ok := p.Previous[pepperID]; ok {
+		return hmacPepper(key, password), nil
+	}
+	return nil, ErrUnknownPepper
 }
 
 // pepperNeedsRehash reports whether a hash's pepper status differs from the

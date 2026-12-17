@@ -333,7 +333,6 @@ func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
 		{"invalid Pepper short key", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: make([]byte, 16)}}, ErrInvalidParams},
 		{"invalid Pepper previous bad ID", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: validKey, Previous: map[string][]byte{"BAD": validKey}}}, ErrInvalidParams},
 		{"invalid Pepper previous short key", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: validKey, Previous: map[string][]byte{"k0": make([]byte, 8)}}}, ErrInvalidParams},
-		{"valid Pepper stubbed in SF-316", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: validKey}}, ErrInvalidParams},
 		{"SaltLen below min", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 7}, ErrInvalidParams},
 		{"SaltLen above max", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 65}, ErrInvalidParams},
 		{"KeyLen below write min 16", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, KeyLen: 16}, ErrInvalidParams},
@@ -494,8 +493,8 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 	if err := (&Hasher{}).Check(pepHash, "password"); !errors.Is(err, ErrUnknownPepper) {
 		t.Errorf("Check(peppered, no Pepper) err = %v, want ErrUnknownPepper", err)
 	}
-	if err := (&Hasher{Pepper: &Pepper{ID: "k1", Key: make([]byte, 32)}}).Check(pepHash, "password"); !errors.Is(err, ErrUnknownPepper) {
-		t.Errorf("Check(peppered, stubbed) err = %v, want ErrUnknownPepper", err)
+	if err := (&Hasher{Pepper: &Pepper{ID: "k2", Key: make([]byte, 32)}}).Check(pepHash, "password"); !errors.Is(err, ErrUnknownPepper) {
+		t.Errorf("Check(peppered, unknown ID) err = %v, want ErrUnknownPepper", err)
 	}
 	if tm, mem, thr, err := (&Hasher{}).Cost(pepHash); err != nil || tm != 1 || mem != 64 || thr != 1 {
 		t.Errorf("Cost(peppered) = (%d, %d, %d, %v), want (1, 64, 1, nil)", tm, mem, thr, err)
