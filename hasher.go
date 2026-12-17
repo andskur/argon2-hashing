@@ -367,7 +367,7 @@ func parseArgon2Hash(encoded string, limits Limits) (*parsedHash, error) {
 	if !ok {
 		return nil, ErrInvalidHash
 	}
-	ver, err := strconv.ParseUint(verStr, 10, 32)
+	ver, err := parseStrictUint(verStr, 32)
 	if err != nil {
 		return nil, ErrInvalidHash
 	}
@@ -398,15 +398,15 @@ func parseArgon2Hash(encoded string, limits Limits) (*parsedHash, error) {
 		return nil, ErrInvalidHash
 	}
 
-	mVal, err := strconv.ParseUint(mStr, 10, 32)
+	mVal, err := parseStrictUint(mStr, 32)
 	if err != nil {
 		return nil, ErrInvalidHash
 	}
-	tVal, err := strconv.ParseUint(tStr, 10, 32)
+	tVal, err := parseStrictUint(tStr, 32)
 	if err != nil {
 		return nil, ErrInvalidHash
 	}
-	pVal, err := strconv.ParseUint(pStr, 10, 8)
+	pVal, err := parseStrictUint(pStr, 8)
 	if err != nil {
 		return nil, ErrInvalidHash
 	}
@@ -414,7 +414,7 @@ func parseArgon2Hash(encoded string, limits Limits) (*parsedHash, error) {
 	var pepperID string
 	if len(paramParts) == 4 {
 		pepVal, ok := strings.CutPrefix(paramParts[3], "pepper=")
-		if !ok || pepVal == "" {
+		if !ok || !isValidPepperID(pepVal) {
 			return nil, ErrInvalidHash
 		}
 		pepperID = pepVal
@@ -427,7 +427,7 @@ func parseArgon2Hash(encoded string, limits Limits) (*parsedHash, error) {
 		return nil, ErrHashTooCostly
 	}
 
-	if parts[4] == "" || parts[5] == "" || strings.ContainsRune(parts[4], '=') || strings.ContainsRune(parts[5], '=') {
+	if !isStrictRawStdBase64(parts[4]) || !isStrictRawStdBase64(parts[5]) {
 		return nil, ErrInvalidHash
 	}
 	if base64.RawStdEncoding.DecodedLen(len(parts[4])) > int(maxSaltLen) ||
@@ -452,4 +452,37 @@ func parseArgon2Hash(encoded string, limits Limits) (*parsedHash, error) {
 		key:      key,
 		pepperID: pepperID,
 	}, nil
+}
+
+// parseStrictUint parses a canonical unsigned decimal integer with no leading
+// zeros (except "0" itself).
+func parseStrictUint(s string, bitSize int) (uint64, error) {
+	if s == "" || (len(s) > 1 && s[0] == '0') {
+		return 0, ErrInvalidHash
+	}
+	v, err := strconv.ParseUint(s, 10, bitSize)
+	if err != nil {
+		return 0, ErrInvalidHash
+	}
+	return v, nil
+}
+
+// isStrictRawStdBase64 reports whether s is non-empty and consists solely of
+// standard unpadded base64 characters [A-Za-z0-9+/], rejecting CR/LF, '=', and
+// whitespace that encoding/base64 otherwise skips.
+func isStrictRawStdBase64(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		isUpper := c >= 'A' && c <= 'Z'
+		isLower := c >= 'a' && c <= 'z'
+		isDigit := c >= '0' && c <= '9'
+		isSym := c == '+' || c == '/'
+		if !isUpper && !isLower && !isDigit && !isSym {
+			return false
+		}
+	}
+	return true
 }

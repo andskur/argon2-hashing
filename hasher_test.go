@@ -304,13 +304,17 @@ func TestHasherNeedsRehash(t *testing.T) {
 	}
 }
 
-type failingReader struct {
+// recordingReader records whether Read was called and succeeds with deterministic
+// zero bytes. Since Go 1.24, crypto/rand.Read fatally crashes the process if
+// rand.Reader returns an error, so returning len(p), nil lets the test record
+// an unexpected Read call cleanly without crashing.
+type recordingReader struct {
 	called bool
 }
 
-func (r *failingReader) Read(_ []byte) (int, error) {
+func (r *recordingReader) Read(p []byte) (int, error) {
 	r.called = true
-	return 0, errors.New("rand.Reader should not be called")
+	return len(p), nil
 }
 
 func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
@@ -351,13 +355,13 @@ func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			fr := &failingReader{}
-			rand.Reader = fr
+			rr := &recordingReader{}
+			rand.Reader = rr
 			_, err := tc.hasher.NewHash("password")
 			if !errors.Is(err, tc.wantErr) {
 				t.Errorf("NewHash() err = %v, want %v", err, tc.wantErr)
 			}
-			if fr.called {
+			if rr.called {
 				t.Errorf("rand.Reader was called before parameter validation failed")
 			}
 		})
@@ -389,7 +393,14 @@ func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
 	}
 }
 
-func TestReadMethodsErrorPaths(t *testing.T) {
+type readErrorCase struct {
+	name    string
+	hasher  *Hasher
+	hash    string
+	wantErr error
+}
+
+func readErrorCases() []readErrorCase {
 	shortSalt := base64.RawStdEncoding.EncodeToString(make([]byte, 7))
 	longSalt := base64.RawStdEncoding.EncodeToString(make([]byte, 65))
 	validSalt := "c29tZXNhbHQ"
@@ -401,12 +412,7 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 	valid2bBcrypt := "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 	valid2yBcrypt := "$2y$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy"
 
-	tests := []struct {
-		name    string
-		hasher  *Hasher
-		hash    string
-		wantErr error
-	}{
+	return []readErrorCase{
 		{"negative MaxBcryptCost", &Hasher{Limits: Limits{MaxBcryptCost: -1}}, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + validKey, ErrInvalidParams},
 		{"negative MaxHashLen", &Hasher{Limits: Limits{MaxHashLen: -1}}, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + validKey, ErrInvalidParams},
 		{"exceeds default MaxHashLen", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + strings.Repeat("A", 500), ErrHashTooCostly},
@@ -421,6 +427,11 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 		{"wrong version 99", nil, "$argon2id$v=99$m=65536,t=2,p=1$" + validSalt + "$" + validKey, ErrIncompatibleVersion},
 		{"non-numeric version", nil, "$argon2id$v=abc$m=65536,t=2,p=1$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"missing v= prefix", nil, "$argon2id$19$m=65536,t=2,p=1$" + validSalt + "$" + validKey, ErrInvalidHash},
+		{"leading zero in version", nil, "$argon2id$v=019$m=256,t=2,p=1$" + validSalt + "$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
+		{"leading zero in m", nil, "$argon2id$v=19$m=0256,t=2,p=1$" + validSalt + "$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
+		{"leading zero in t", nil, "$argon2id$v=19$m=256,t=02,p=1$" + validSalt + "$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
+		{"leading zero in p", nil, "$argon2id$v=19$m=256,t=2,p=01$" + validSalt + "$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
+		{"leading zeros in all numbers", nil, "$argon2id$v=019$m=0256,t=02,p=01$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
 		{"too few segments", nil, "$argon2id$v=19$m=65536,t=2,p=1$" + validSalt, ErrInvalidHash},
 		{"too many segments", nil, "$argon2id$v=19$m=65536,t=2,p=1$" + validSalt + "$" + validKey + "$extra", ErrInvalidHash},
 		{"keyid param unsupported", nil, "$argon2id$v=19$m=65536,t=2,p=1,keyid=abc$" + validSalt + "$" + validKey, ErrUnsupportedHash},
@@ -428,6 +439,8 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 		{"param wrong order", nil, "$argon2id$v=19$t=2,m=65536,p=1$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"extra unknown param", nil, "$argon2id$v=19$m=65536,t=2,p=1,foo=bar$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"empty pepper param", nil, "$argon2id$v=19$m=65536,t=2,p=1,pepper=$" + validSalt + "$" + validKey, ErrInvalidHash},
+		{"invalid pepper ID null and punctuation", nil, "$argon2id$v=19$m=65536,t=2,p=1,pepper=K\x00!$" + validSalt + "$" + validKey, ErrInvalidHash},
+		{"invalid pepper ID too long", nil, "$argon2id$v=19$m=65536,t=2,p=1,pepper=12345678901234567$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"t=0 invalid", nil, "$argon2id$v=19$m=64,t=0,p=1$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"p=0 invalid", nil, "$argon2id$v=19$m=64,t=1,p=0$" + validSalt + "$" + validKey, ErrInvalidHash},
 		{"p=256 overflows uint8", nil, "$argon2id$v=19$m=65536,t=1,p=256$" + validSalt + "$" + validKey, ErrInvalidHash},
@@ -441,19 +454,28 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 		{"short salt", nil, "$argon2id$v=19$m=64,t=1,p=1$" + shortSalt + "$" + validKey, ErrInvalidHash},
 		{"oversized salt", nil, "$argon2id$v=19$m=64,t=1,p=1$" + longSalt + "$" + validKey, ErrInvalidHash},
 		{"padded salt", nil, "$argon2id$v=19$m=64,t=1,p=1$c29tZXNhbHQ=$" + validKey, ErrInvalidHash},
+		{"salt with LF", nil, "$argon2id$v=19$m=256,t=2,p=1$c29tZXN\nhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
+		{"salt with CR", nil, "$argon2id$v=19$m=256,t=2,p=1$c29tZXN\rhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
 		{"bad base64 salt", nil, "$argon2id$v=19$m=64,t=1,p=1$***bad***$" + validKey, ErrInvalidHash},
 		{"empty hash", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$", ErrInvalidHash},
 		{"short hash", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + shortKey, ErrInvalidHash},
 		{"oversized hash", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + longKey, ErrInvalidHash},
 		{"padded hash", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$" + minKey16 + "==", ErrInvalidHash},
+		{"hash ending in CRLF", nil, "$argon2id$v=19$m=256,t=2,p=1$" + validSalt + "$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4\r\n", ErrInvalidHash},
+		{"hash with LF", nil, "$argon2id$v=19$m=256,t=2,p=1$" + validSalt + "$nf65EOgLrQMR/uIPnA4rE\nsF5h7TKyQwu9U1bMCHGi/4", ErrInvalidHash},
 		{"bad base64 hash", nil, "$argon2id$v=19$m=64,t=1,p=1$" + validSalt + "$***bad***", ErrInvalidHash},
 		{"bcrypt 2a rejected by default", nil, validKeyBcrypt, ErrUnsupportedHash},
 		{"bcrypt 2b rejected by default", nil, valid2bBcrypt, ErrUnsupportedHash},
 		{"bcrypt 2y rejected by default", nil, valid2yBcrypt, ErrUnsupportedHash},
 		{"bcrypt 2a stubbed when AcceptBcrypt", &Hasher{AcceptBcrypt: true}, validKeyBcrypt, ErrUnsupportedHash},
 	}
+}
 
-	for _, tc := range tests {
+func TestReadMethodsErrorPaths(t *testing.T) {
+	validSalt := "c29tZXNhbHQ"
+	validKey := "CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"
+
+	for _, tc := range readErrorCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := tc.hasher.Check(tc.hash, "password"); !errors.Is(err, tc.wantErr) {
 				t.Errorf("Check() err = %v, want %v", err, tc.wantErr)
@@ -489,10 +511,7 @@ func TestReadMethodsErrorPaths(t *testing.T) {
 }
 
 func TestReadAllows16ByteKeyLen(t *testing.T) {
-	// 16-byte hash is accepted on read (even though write minimum is 32).
-	// Vector: password="password", salt="somesalt", m=64, t=1, p=1, keylen=16.
-	// First verify using NewHash? NewHash requires KeyLen >= 32, so test Cost & NeedsRehash
-	// on a valid 16-byte PHC string.
+	// A 16-byte key is accepted on read (even though the write minimum is 32).
 	key16 := base64.RawStdEncoding.EncodeToString(make([]byte, 16))
 	phc16 := "$argon2id$v=19$m=64,t=1,p=1$c29tZXNhbHQ$" + key16
 
@@ -567,4 +586,48 @@ func TestHasherConcurrentUse(t *testing.T) {
 		}(g)
 	}
 	wg.Wait()
+}
+
+func FuzzCheck(f *testing.F) {
+	for _, tc := range readErrorCases() {
+		f.Add(tc.hash, "password")
+	}
+	validSeeds := []string{
+		"$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4",
+		"$argon2id$v=19$m=256,t=2,p=2$c29tZXNhbHQ$bQk8UB/VmZZF4Oo79iDXuL5/0ttZwg2f/5U52iv1cDc",
+		"$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
+		"$argon2id$v=19$m=64,t=1,p=1,pepper=k1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc",
+	}
+	for _, seed := range validSeeds {
+		f.Add(seed, "password")
+	}
+
+	lim := Limits{MaxMemoryKB: 1024, MaxTime: 2, MaxThreads: 4}
+	h := &Hasher{Limits: lim}
+	hBcrypt := &Hasher{AcceptBcrypt: true, Limits: lim}
+
+	f.Fuzz(func(t *testing.T, hash, password string) {
+		_ = h.Check(hash, password)
+		_, _ = h.NeedsRehash(hash)
+
+		tm, mem, thr, err := h.Cost(hash)
+		if err == nil {
+			if len(hash) > defaultMaxHashLen {
+				t.Fatalf("Cost() accepted hash of length %d > %d", len(hash), defaultMaxHashLen)
+			}
+			if tm < 1 || tm > lim.MaxTime {
+				t.Fatalf("Cost() time = %d out of [1, %d]", tm, lim.MaxTime)
+			}
+			if thr < 1 || thr > lim.MaxThreads {
+				t.Fatalf("Cost() threads = %d out of [1, %d]", thr, lim.MaxThreads)
+			}
+			if uint64(mem) < 8*uint64(thr) || mem > lim.MaxMemoryKB {
+				t.Fatalf("Cost() memory = %d out of [%d, %d]", mem, 8*uint64(thr), lim.MaxMemoryKB)
+			}
+		}
+
+		_ = hBcrypt.Check(hash, password)
+		_, _ = hBcrypt.NeedsRehash(hash)
+		_, _, _, _ = hBcrypt.Cost(hash)
+	})
 }
