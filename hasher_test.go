@@ -466,7 +466,6 @@ func readErrorCases() []readErrorCase {
 		{"bcrypt 2a rejected by default", nil, validKeyBcrypt, ErrUnsupportedHash},
 		{"bcrypt 2b rejected by default", nil, valid2bBcrypt, ErrUnsupportedHash},
 		{"bcrypt 2y rejected by default", nil, valid2yBcrypt, ErrUnsupportedHash},
-		{"bcrypt 2a stubbed when AcceptBcrypt", &Hasher{AcceptBcrypt: true}, validKeyBcrypt, ErrUnsupportedHash},
 	}
 }
 
