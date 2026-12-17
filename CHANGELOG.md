@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Upgrade and Rollout Notes
 
 * **Mixed-version fleets:** `v0.2.0` writes standard PHC strings (`$argon2id$v=19$m=65536,t=3,p=4$...`) that `v0.1.x` cannot parse, while `v0.2.0` still verifies `v0.1` legacy strings (`argon2id$19$...`) and reports `NeedsRehash == true` for them. Deploy `v0.2.0` to every instance before any instance writes a new hash, or keep writes on one version until the rollout finishes.
-* **Stricter bounds on legacy hashes:** `v0.1.3`'s `Params.Check` enforced no upper bounds, so it could write hashes with salt or key lengths over 64 bytes, `t` over 32, `p` over 64, or `m` over 2 GiB. In `v0.2.0`, hashes with salt or key lengths above 64 bytes fail with `ErrInvalidHash` (even with raised `Limits`), and parameters exceeding `Limits` fail with `ErrHashTooCostly`.
+* **Stricter bounds on legacy hashes:** `v0.1.3`'s `Params.Check` enforced no upper bounds, so it could write hashes with salt or key lengths over 64 bytes, `t` over 32, `p` over 64, or `m` over 2 GiB. In `v0.2.0`, hashes with salt or key lengths above 64 bytes fail with `ErrInvalidHash` (even with raised `Limits`), and parameters exceeding `Limits` fail with `ErrHashTooCostly`. Hashes written with `v0.1.3`'s `DefaultParams` (16-byte salt, 32-byte key, t=3, 64 MiB, 2 threads) are within the new limits.
 
 ### Added
 
@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 * Raised minimum Go version in `go.mod` to `1.26.0`, updated `golang.org/x/crypto` to `v0.62.0`, and added `golang.org/x/term` (`v0.49.0`) for CLI password input.
-* Updated default cost parameters from `t=3, m=64 MiB, p=2` to `t=3, m=64 MiB, p=4` (`RecommendedTime`, `RecommendedMemory`, `RecommendedThreads`), aligned with RFC 9106 Section 4.
+* New package-level API defaults: t=3, 64 MiB, 4 threads (`RecommendedTime`, `RecommendedMemory`, `RecommendedThreads`), RFC 9106's second option. The deprecated `DefaultParams` is unchanged (t=3, 64 MiB, 2 threads).
 * Updated `GenerateFromPassword` to write standard PHC strings and validate parameters before generating a salt; updated `CompareHashAndPassword` to delegate to `Check`.
 * Replaced Travis CI (`.travis.yml`, `go.test.sh`, `coverage.txt`) with GitHub Actions CI.
 
