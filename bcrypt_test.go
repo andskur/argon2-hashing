@@ -370,3 +370,57 @@ func TestBcryptRequirePepper(t *testing.T) {
 		t.Errorf("Check(cost 03, RequirePepper) = %v, want ErrInvalidHash", err)
 	}
 }
+
+func TestBcryptWithPepperConfigured(t *testing.T) {
+	const pw = "migrate-to-peppered-argon2id"
+	raw, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.MinCost)
+	if err != nil {
+		t.Fatalf("GenerateFromPassword error = %v", err)
+	}
+	stored := string(raw)
+
+	validKey := make([]byte, 32)
+	for i := range validKey {
+		validKey[i] = byte(i + 1)
+	}
+
+	h := &Hasher{
+		Time:         1,
+		MemoryKB:     64,
+		Threads:      1,
+		AcceptBcrypt: true,
+		Pepper:       &Pepper{ID: "k1", Key: validKey},
+	}
+
+	// bcrypt hashes are never peppered, so Check verifies the raw password even
+	// when Pepper is configured (as long as RequirePepper is false).
+	if err := h.Check(stored, pw); err != nil {
+		t.Fatalf("Check(bcrypt, Pepper configured) error = %v, want nil", err)
+	}
+	if err := h.Check(stored, "wrong"); !errors.Is(err, ErrMismatchedHashAndPassword) {
+		t.Errorf("Check(bcrypt, wrong, Pepper configured) error = %v, want ErrMismatchedHashAndPassword", err)
+	}
+
+	rehash, err := h.NeedsRehash(stored)
+	if err != nil || !rehash {
+		t.Fatalf("NeedsRehash(bcrypt) = (%v, %v), want (true, nil)", rehash, err)
+	}
+
+	// Rehash writes a peppered Argon2id hash (pepper=k1) that verifies with h.
+	fresh, err := h.NewHash(pw)
+	if err != nil {
+		t.Fatalf("NewHash() error = %v", err)
+	}
+	if !strings.Contains(fresh, ",pepper=k1$") {
+		t.Fatalf("NewHash() = %q, want ,pepper=k1$ parameter", fresh)
+	}
+	if err := h.Check(fresh, pw); err != nil {
+		t.Errorf("Check(peppered argon2id) error = %v, want nil", err)
+	}
+	if stale, err := h.NeedsRehash(fresh); err != nil || stale {
+		t.Errorf("NeedsRehash(peppered argon2id) = (%v, %v), want (false, nil)", stale, err)
+	}
+	if err := (&Hasher{}).Check(fresh, pw); !errors.Is(err, ErrUnknownPepper) {
+		t.Errorf("unpeppered Check(peppered argon2id) error = %v, want ErrUnknownPepper", err)
+	}
+}
