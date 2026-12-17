@@ -1,0 +1,12 @@
+unknown command "bogus"
+
+Usage:
+  argon2-hashing <command> [arguments]
+
+Commands:
+  hash       hash a password from terminal or stdin
+  verify     verify a password against a hash
+  calibrate  find a time cost for a target duration
+  inspect    inspect parameters and rehash status of a hash
+
+Run "argon2-hashing <command> -h" for command flags.
