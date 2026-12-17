@@ -152,6 +152,106 @@ func TestCalibrateWithZeroClockTerminates(t *testing.T) {
 	}
 }
 
+func TestCalibrateWithReasonableTarget(t *testing.T) {
+	var seen []uint32
+	got, err := calibrateWith(25*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * 5 * stdtime.Millisecond
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != 5 {
+		t.Errorf("calibrateWith time = %d, want 5", got)
+	}
+	wantSeen := []uint32{1, 1, 1, 1, 5}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("pass sequence = %v, want %v", seen, wantSeen)
+	}
+}
+
+func TestCalibrateWithClampToMaxTime(t *testing.T) {
+	var seen []uint32
+	got, err := calibrateWith(100*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * stdtime.Millisecond
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != defaultMaxTime {
+		t.Errorf("calibrateWith time = %d, want %d", got, defaultMaxTime)
+	}
+	wantSeen := []uint32{1, 1, 1, 1, defaultMaxTime}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("pass sequence = %v, want %v", seen, wantSeen)
+	}
+}
+
+func TestCalibrateWithDirectEstOne(t *testing.T) {
+	var seen []uint32
+	got, err := calibrateWith(10*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * 6 * stdtime.Millisecond
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != 1 {
+		t.Errorf("calibrateWith time = %d, want 1", got)
+	}
+	wantSeen := []uint32{1, 1, 1, 1}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("pass sequence = %v, want %v", seen, wantSeen)
+	}
+}
+
+func TestCalibrateWithMedianFiltersWarmupAndOutlier(t *testing.T) {
+	var seen []uint32
+	sampleDurations := []stdtime.Duration{
+		50 * stdtime.Millisecond, // warmup
+		30 * stdtime.Millisecond, // slow outlier sample
+		5 * stdtime.Millisecond,  // fast sample
+		6 * stdtime.Millisecond,  // median sample
+	}
+	got, err := calibrateWith(24*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		idx := len(seen)
+		seen = append(seen, timeCost)
+		if idx < len(sampleDurations) {
+			return sampleDurations[idx]
+		}
+		return stdtime.Duration(timeCost) * 6 * stdtime.Millisecond
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != 4 {
+		t.Errorf("calibrateWith time = %d, want 4", got)
+	}
+	wantSeen := []uint32{1, 1, 1, 1, 4}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("pass sequence = %v, want %v", seen, wantSeen)
+	}
+}
+
+func TestCalibrateWithSinglePassTooSlow(t *testing.T) {
+	var seen []uint32
+	got, err := calibrateWith(5*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * 10 * stdtime.Millisecond
+	})
+	if got != 1 {
+		t.Errorf("calibrateWith time = %d, want 1", got)
+	}
+	if !errors.Is(err, ErrCalibration) {
+		t.Errorf("calibrateWith err = %v, want ErrCalibration", err)
+	}
+	wantSeen := []uint32{1, 1, 1, 1}
+	if !slices.Equal(seen, wantSeen) {
+		t.Errorf("pass sequence = %v, want %v", seen, wantSeen)
+	}
+}
+
 func measureSinglePass(memoryKB uint32) stdtime.Duration {
 	_ = xargon2.IDKey(calibrationPassword, calibrationSalt, 1, memoryKB, RecommendedThreads, defaultKeyLen)
 	start := stdtime.Now()
@@ -163,10 +263,13 @@ func TestCalibrateReasonableTarget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping calibration timing test in short mode")
 	}
+	if raceEnabled {
+		t.Skip("skipping wall-clock timing assertions under -race")
+	}
 
 	t.Run("reasonable target at 1 MiB", func(t *testing.T) {
 		d := measureSinglePass(1024)
-		target := max(8*d, 20*stdtime.Millisecond)
+		target := max(16*d, 50*stdtime.Millisecond)
 
 		got, err := Calibrate(target, 1024)
 		if err != nil {
@@ -179,7 +282,7 @@ func TestCalibrateReasonableTarget(t *testing.T) {
 
 	t.Run("clamped to defaultMaxTime at 256 KiB", func(t *testing.T) {
 		d := measureSinglePass(256)
-		target := max(64*d, 50*stdtime.Millisecond)
+		target := max(128*d, 100*stdtime.Millisecond)
 
 		got, err := Calibrate(target, 256)
 		if err != nil {
