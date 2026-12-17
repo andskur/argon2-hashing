@@ -58,8 +58,9 @@ func TestCalibrateReasonableTarget(t *testing.T) {
 		target   stdtime.Duration
 		memoryKB uint32
 	}{
-		{"100ms at 32 MiB", 100 * stdtime.Millisecond, 32 * 1024},
-		{"50ms at 1 MiB (clamped/step-down)", 50 * stdtime.Millisecond, 1024},
+		{"100ms at 256 KiB", 100 * stdtime.Millisecond, 256},
+		{"200ms at 1 MiB", 200 * stdtime.Millisecond, 1024},
+		{"500ms at 4 MiB", 500 * stdtime.Millisecond, 4 * 1024},
 	}
 
 	for _, tc := range cases {
