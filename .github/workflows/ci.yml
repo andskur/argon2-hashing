@@ -29,6 +29,11 @@ jobs:
             go: "1.27.x"
 
     steps:
+      - name: Configure git line endings on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: git config --global core.autocrlf false
+
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
