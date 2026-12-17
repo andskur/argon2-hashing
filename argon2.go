@@ -11,7 +11,6 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -51,22 +50,6 @@ var DefaultParams = &Params{
 	SaltLength:  16,
 	KeyLength:   32,
 }
-
-// ErrInvalidHash is returned when function failed to parse
-// provided argon2 hash and/or given parameters.
-var ErrInvalidHash = errors.New("argon2: the encoded hash is not in the correct format")
-
-// ErrInvalidParams is returned when the cost parameters (N, r, p), salt length
-// or derived key length are invalid.
-var ErrInvalidParams = errors.New("argon2: the parameters provided are invalid")
-
-// ErrIncompatibleVersion is returned when version of provided argon2 hash
-// s incompatible with current argon2 algorithm
-var ErrIncompatibleVersion = errors.New("argon2: incompatible version of argon2")
-
-// ErrMismatchedHashAndPassword is returned when a password (hashed) and
-// given hash do not match.
-var ErrMismatchedHashAndPassword = errors.New("argon2: the hashed password does not match the hash of the given password")
 
 // GenerateFromPassword returns the derived key of the password using the
 // parameters provided. The parameters are prepended to the derived key and
