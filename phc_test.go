@@ -430,13 +430,21 @@ func TestCompareHashAndPasswordNoPanicOnMalformed(t *testing.T) {
 		{"phc p=256", "$argon2id$v=19$m=65536,t=1,p=256$c29tZXNhbHQ$" + validKey, ErrInvalidHash},
 	}
 
+	limits, err := resolveLimits(Limits{})
+	if err != nil {
+		t.Fatalf("resolveLimits() error = %v", err)
+	}
+
 	for _, tc := range panicInputs {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := CompareHashAndPassword([]byte(tc.hash), []byte("password")); !errors.Is(err, tc.wantErr) {
 				t.Errorf("CompareHashAndPassword() err = %v, want %v", err, tc.wantErr)
 			}
-			if _, _, _, err := decodeHash([]byte(tc.hash)); !errors.Is(err, tc.wantErr) {
-				t.Errorf("decodeHash() err = %v, want %v", err, tc.wantErr)
+			if err := Check(tc.hash, "password"); !errors.Is(err, tc.wantErr) {
+				t.Errorf("Check() err = %v, want %v", err, tc.wantErr)
+			}
+			if _, err := parseArgon2Hash(tc.hash, limits); !errors.Is(err, tc.wantErr) {
+				t.Errorf("parseArgon2Hash() err = %v, want %v", err, tc.wantErr)
 			}
 		})
 	}
