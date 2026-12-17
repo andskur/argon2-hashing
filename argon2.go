@@ -9,8 +9,6 @@ package argon2
 
 import (
 	"crypto/rand"
-	"encoding/base64"
-	"fmt"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -29,6 +27,8 @@ const (
 // adjusted to the number of available CPUs. The cost parameters should be
 // increased as memory latency and CPU parallelism increases. Remember to get a
 // good random salt.
+//
+// Deprecated: Use [Hasher] or [NewHash] instead.
 type Params struct {
 	Memory      uint32 // The amount of memory used by the algorithm (kibibytes)
 	Iterations  uint32 // The number of iterations (passes) over the memory
@@ -40,6 +40,9 @@ type Params struct {
 // DefaultParams provides sensible default inputs into
 // the argon2 function for interactive use.
 // The default key length is 256 bits.
+//
+// Deprecated: Use [RecommendedTime], [RecommendedMemory], and [RecommendedThreads]
+// with [NewHash] or a zero-value [Hasher] instead.
 var DefaultParams = &Params{
 	Memory:      64 * 1024,
 	Iterations:  3,
@@ -49,16 +52,27 @@ var DefaultParams = &Params{
 }
 
 // GenerateFromPassword returns the derived key of the password using the
-// parameters provided. The parameters are prepended to the derived key and
-// separated by the "$" character
+// parameters provided, encoded in PHC string format.
+//
+// Deprecated: Use [NewHash] or [Hasher.NewHash] instead.
 func GenerateFromPassword(password []byte, p *Params) ([]byte, error) {
+	if p == nil {
+		return nil, ErrInvalidParams
+	}
+	if err := p.Check(); err != nil {
+		return nil, err
+	}
+	if p.SaltLength > maxSaltLen || p.KeyLength > maxKeyLen ||
+		uint64(p.Memory) < 8*uint64(p.Parallelism) {
+		return nil, ErrInvalidParams
+	}
+	if p.Memory > defaultMaxMemoryKB || p.Iterations > defaultMaxTime || p.Parallelism > defaultMaxThreads {
+		return nil, ErrHashTooCostly
+	}
+
 	// Generate a cryptographically secure random salt
 	salt, err := GenerateRandomBytes(p.SaltLength)
 	if err != nil {
-		return nil, err
-	}
-
-	if err := p.Check(); err != nil {
 		return nil, err
 	}
 
@@ -66,19 +80,15 @@ func GenerateFromPassword(password []byte, p *Params) ([]byte, error) {
 	// function. This will generate a hash of the password using the Argon2id variation.
 	key := argon2.IDKey(password, salt, p.Iterations, p.Memory, p.Parallelism, p.KeyLength)
 
-	// Encode salt and hashed password to Base64
-	b64Salt := base64.RawStdEncoding.EncodeToString(salt)
-	b64Hash := base64.RawStdEncoding.EncodeToString(key)
-
-	// Prepend the params and the salt to the derived key,
-	// each separated by a "$" character.
-	return []byte(fmt.Sprintf("argon2id$%d$%d$%d$%d$%s$%s", argon2.Version, p.Memory, p.Iterations, p.Parallelism, b64Salt, b64Hash)), nil
+	return []byte(encodePHC(p.Memory, p.Iterations, p.Parallelism, "", salt, key)), nil
 }
 
 // GenerateRandomBytes returns securely generated random bytes.
 // It will return an error if the system's secure random
 // number generator fails to function correctly, in which
 // case the caller should not continue.
+//
+// Deprecated: Use crypto/rand.Read instead.
 func GenerateRandomBytes(n uint32) ([]byte, error) {
 	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
@@ -92,30 +102,17 @@ func GenerateRandomBytes(n uint32) ([]byte, error) {
 // equivalent. The parameters used in the provided derived key are used.
 // The comparison performed by this function is constant-time. It returns nil
 // on success, and an error if the derived keys do not match.
+//
+// Deprecated: Use [Check] or [Hasher.Check] instead.
 func CompareHashAndPassword(hash, password []byte) error {
-	return (&Hasher{}).Check(string(hash), string(password))
-}
-
-// decodeHash extracts the parameters, salt and derived key from the
-// provided hash. It returns an error if the hash format is invalid and/or
-// the parameters are invalid.
-func decodeHash(encodedHash []byte) (p *Params, salt, hash []byte, err error) {
-	parsed, err := parseArgon2Hash(string(encodedHash), DefaultLimits)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	p = &Params{
-		Memory:      parsed.memoryKB,
-		Iterations:  parsed.time,
-		Parallelism: parsed.threads,
-		SaltLength:  uint32(len(parsed.salt)),
-		KeyLength:   uint32(len(parsed.key)),
-	}
-	return p, parsed.salt, parsed.key, nil
+	return Check(string(hash), string(password))
 }
 
 // Check checks that the parameters are valid for input into the
 // argon2 key derivation function.
+//
+// Deprecated: Parameter validation is performed automatically by [NewHash] and
+// [Hasher.NewHash].
 func (p *Params) Check() error {
 	// Validate Memory
 	if p.Memory < minMemoryValue {

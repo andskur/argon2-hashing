@@ -1,9 +1,13 @@
 package argon2
 
 import (
+	"bytes"
+	"crypto/rand"
+	"errors"
 	"fmt"
 	"log"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -24,6 +28,14 @@ func TestCompareHashAndPassword(t *testing.T) {
 			args: args{
 				hash:     []byte("argon2id$19$65536$3$2$6pAg+fVI2vB9uenAuOTK0A$VPg50e+vxRnvQ8dIFSg1HFNYHYcxEW+Dx47O6vipImU"),
 				password: []byte("qwerty123"),
+			},
+			wantErr: false,
+		},
+		{
+			name: "valid phc hash password couple",
+			args: args{
+				hash:     []byte("$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"),
+				password: []byte("password"),
 			},
 			wantErr: false,
 		},
@@ -54,86 +66,137 @@ func TestCompareHashAndPassword(t *testing.T) {
 }
 
 func TestGenerateFromPassword(t *testing.T) {
-	type args struct {
+	validTests := []struct {
+		name     string
 		password []byte
 		p        *Params
-	}
-	tests := []struct {
-		name    string
-		args    args
-		wantErr bool
 	}{
 		{
-			name: "valid params",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 32 * 1024, Iterations: 2, Parallelism: 2, SaltLength: 16, KeyLength: 32},
-			},
-			wantErr: false,
+			name:     "valid params",
+			password: []byte("qwerty123"),
+			p:        &Params{Memory: 32 * 1024, Iterations: 2, Parallelism: 2, SaltLength: 16, KeyLength: 32},
 		},
 		{
-			name: "minimum valid params values",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 8, KeyLength: 16},
-			},
-			wantErr: false,
+			name:     "minimum valid params values with 16-byte key",
+			password: []byte("qwerty123"),
+			p:        &Params{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 8, KeyLength: 16},
 		},
 		{
-			name: "another valid params values",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 32, KeyLength: 64},
-			},
-			wantErr: false,
-		},
-		{
-			name: "invalid Memory",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 4 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 32},
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid Iterations",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 64 * 1024, Iterations: 0, Parallelism: 2, SaltLength: 16, KeyLength: 32},
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid Parallelism",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 0, SaltLength: 16, KeyLength: 32},
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid SaltLength",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 4, KeyLength: 32},
-			},
-			wantErr: true,
-		},
-		{
-			name: "invalid KeyLength",
-			args: args{
-				password: []byte("qwerty123"),
-				p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 8},
-			},
-			wantErr: true,
+			name:     "another valid params values",
+			password: []byte("qwerty123"),
+			p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 32, KeyLength: 64},
 		},
 	}
-	for _, tt := range tests {
+	for _, tt := range validTests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := GenerateFromPassword(tt.args.password, tt.args.p)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("GenerateFromPassword() error = %v, wantErr %v", err, tt.wantErr)
-				return
+			got, err := GenerateFromPassword(tt.password, tt.p)
+			if err != nil {
+				t.Fatalf("GenerateFromPassword() error = %v", err)
+			}
+			hashStr := string(got)
+			wantPrefix := fmt.Sprintf("$argon2id$v=19$m=%d,t=%d,p=%d$", tt.p.Memory, tt.p.Iterations, tt.p.Parallelism)
+			if !strings.HasPrefix(hashStr, wantPrefix) {
+				t.Fatalf("GenerateFromPassword() = %q, want prefix %q", hashStr, wantPrefix)
+			}
+			parts := strings.Split(hashStr, "$")
+			if len(parts) != 6 {
+				t.Fatalf("GenerateFromPassword() = %q, got %d segments, want 6", hashStr, len(parts))
+			}
+			if strings.Contains(parts[4], "=") || strings.Contains(parts[5], "=") {
+				t.Fatalf("GenerateFromPassword() = %q, salt or key contains base64 padding", hashStr)
+			}
+			if err := Check(hashStr, string(tt.password)); err != nil {
+				t.Errorf("Check() error = %v", err)
+			}
+			if err := Check(hashStr, string(tt.password)+"x"); !errors.Is(err, ErrMismatchedHashAndPassword) {
+				t.Errorf("Check(wrong) error = %v, want ErrMismatchedHashAndPassword", err)
+			}
+			if err := CompareHashAndPassword(got, tt.password); err != nil {
+				t.Errorf("CompareHashAndPassword() error = %v", err)
+			}
+			if err := CompareHashAndPassword(got, []byte("wrong")); !errors.Is(err, ErrMismatchedHashAndPassword) {
+				t.Errorf("CompareHashAndPassword(wrong) error = %v, want ErrMismatchedHashAndPassword", err)
+			}
+		})
+	}
+
+	errorTests := []struct {
+		name    string
+		p       *Params
+		wantErr error
+	}{
+		{
+			name:    "nil params",
+			p:       nil,
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid Memory",
+			p:       &Params{Memory: 4 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid Iterations",
+			p:       &Params{Memory: 64 * 1024, Iterations: 0, Parallelism: 2, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid Parallelism",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 0, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid SaltLength below min",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 4, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid SaltLength above max",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 65, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid KeyLength below min",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 8},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid KeyLength above max",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 16, KeyLength: 65},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "Memory above limit",
+			p:       &Params{Memory: 2*1024*1024 + 1, Iterations: 1, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrHashTooCostly,
+		},
+		{
+			name:    "Iterations above limit",
+			p:       &Params{Memory: 8 * 1024, Iterations: 33, Parallelism: 1, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrHashTooCostly,
+		},
+		{
+			name:    "Parallelism above limit",
+			p:       &Params{Memory: 8 * 1024, Iterations: 1, Parallelism: 65, SaltLength: 16, KeyLength: 32},
+			wantErr: ErrHashTooCostly,
+		},
+	}
+
+	origReader := rand.Reader
+	t.Cleanup(func() {
+		rand.Reader = origReader
+	})
+
+	for _, tt := range errorTests {
+		t.Run(tt.name, func(t *testing.T) {
+			rr := &recordingReader{}
+			rand.Reader = rr
+			_, err := GenerateFromPassword([]byte("qwerty123"), tt.p)
+			if !errors.Is(err, tt.wantErr) {
+				t.Errorf("GenerateFromPassword() error = %v, want %v", err, tt.wantErr)
+			}
+			if rr.called {
+				t.Errorf("rand.Reader was called before parameter validation failed")
 			}
 		})
 	}
@@ -200,9 +263,8 @@ func TestGenerateRandomBytes(t *testing.T) {
 				return
 			}
 
-			fmt.Println(len(got))
-			if !reflect.DeepEqual(len(got), tt.wantLen) {
-				t.Errorf("GenerateRandomBytes() got len = %v, want len %v", got, tt.wantLen)
+			if len(got) != tt.wantLen {
+				t.Errorf("GenerateRandomBytes() got len = %d, want len %d", len(got), tt.wantLen)
 			}
 		})
 	}
@@ -283,82 +345,89 @@ func TestParams_Check(t *testing.T) {
 	}
 }
 
-func Test_decodeHash(t *testing.T) {
-	type args struct {
-		encodedHash []byte
+func TestParseArgon2HashLegacy(t *testing.T) {
+	limits, err := resolveLimits(Limits{})
+	if err != nil {
+		t.Fatalf("resolveLimits() error = %v", err)
 	}
+
 	tests := []struct {
 		name     string
-		args     args
-		wantP    *Params
+		encoded  []byte
+		wantMem  uint32
+		wantTime uint32
+		wantThr  uint8
 		wantSalt []byte
 		wantHash []byte
 		wantErr  bool
 	}{
 		{
-			name: "valid hash",
-			args: args{[]byte("argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
-			wantP: &Params{
-				Memory:      65536,
-				Iterations:  3,
-				Parallelism: 2,
-				SaltLength:  16,
-				KeyLength:   32,
-			},
+			name:     "valid hash",
+			encoded:  []byte("argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
+			wantMem:  65536,
+			wantTime: 3,
+			wantThr:  2,
 			wantSalt: []byte{203, 211, 35, 151, 144, 169, 30, 2, 155, 70, 57, 104, 21, 158, 64, 130},
 			wantHash: []byte{58, 225, 33, 111, 160, 166, 33, 224, 140, 11, 114, 113, 221, 24, 9, 22, 135, 148, 75, 10, 59, 75, 211, 147, 174, 173, 180, 164, 85, 191, 21, 201},
 		},
 		{
 			name:    "invalid hash length",
-			args:    args{[]byte("argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTdeawf43v43rxwxrq20pFW/Fck")},
+			encoded: []byte("argon2id$19$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTdeawf43v43rxwxrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
 			name:    "invalid hash metadata",
-			args:    args{[]byte("argon2id$19$655$36$3$2$y9M$jl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			encoded: []byte("argon2id$19$655$36$3$2$y9M$jl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
 			name:    "invalid argon2 version",
-			args:    args{[]byte("argon2id$10$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			encoded: []byte("argon2id$10$65536$3$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
 			name:    "invalid memory",
-			args:    args{[]byte("argon2id$19$dsa$dw4w$de3$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			encoded: []byte("argon2id$19$dsa$dw4w$de3$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
 			name:    "invalid iterations",
-			args:    args{[]byte("argon2id$19$65536$a$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			encoded: []byte("argon2id$19$65536$a$2$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
-			name:    "invalid parralelizm",
-			args:    args{[]byte("argon2id$19$65536$3$-2dsa1$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			name:    "invalid parallelism",
+			encoded: []byte("argon2id$19$65536$3$-2dsa1$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 		{
-			name:    "invalid Salt Length",
-			args:    args{[]byte("argon2id$19$65536$3$0a$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck")},
+			name:    "invalid salt length",
+			encoded: []byte("argon2id$19$65536$3$0a$y9Mjl5CpHgKbRjloFZ5Agg$OuEhb6CmIeCMC3Jx3RgJFoeUSwo7S9OTrq20pFW/Fck"),
 			wantErr: true,
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gotP, gotSalt, gotHash, err := decodeHash(tt.args.encodedHash)
+			parsed, err := parseArgon2Hash(string(tt.encoded), limits)
 			if (err != nil) != tt.wantErr {
-				t.Errorf("decodeHash() error = %v, wantErr %v", err, tt.wantErr)
+				t.Errorf("parseArgon2Hash() error = %v, wantErr %v", err, tt.wantErr)
 				return
 			}
-			if !reflect.DeepEqual(gotP, tt.wantP) {
-				t.Errorf("decodeHash() gotP = %v, want %v", gotP, tt.wantP)
+			if tt.wantErr {
+				return
 			}
-			if !reflect.DeepEqual(gotSalt, tt.wantSalt) {
-				t.Errorf("decodeHash() gotSalt = %v, want %v", gotSalt, tt.wantSalt)
+			if !parsed.legacy {
+				t.Errorf("parseArgon2Hash() legacy = false, want true")
 			}
-			if !reflect.DeepEqual(gotHash, tt.wantHash) {
-				t.Errorf("decodeHash() gotHash = %v, want %v", gotHash, tt.wantHash)
+			if parsed.memoryKB != tt.wantMem || parsed.time != tt.wantTime || parsed.threads != tt.wantThr {
+				t.Errorf("parseArgon2Hash() params = (%d, %d, %d), want (%d, %d, %d)",
+					parsed.memoryKB, parsed.time, parsed.threads, tt.wantMem, tt.wantTime, tt.wantThr)
+			}
+			if !bytes.Equal(parsed.salt, tt.wantSalt) {
+				t.Errorf("parseArgon2Hash() salt = %v, want %v", parsed.salt, tt.wantSalt)
+			}
+			if !reflect.DeepEqual(parsed.key, tt.wantHash) {
+				t.Errorf("parseArgon2Hash() key = %v, want %v", parsed.key, tt.wantHash)
 			}
 		})
 	}
@@ -376,7 +445,7 @@ func ExampleGenerateFromPassword() {
 		log.Fatal(err)
 	}
 
-	// Print the derived key - "argon2id$19$65536$3$2$R8kBdA675bqNJbhWntdlAA$X28Igb1N0MBO3IWOIPoS+JxLmhAx0KBUYe65BSEsMs8"
+	// Print the derived key: "$argon2id$v=19$m=65536,t=3,p=2$..."
 	fmt.Printf("%s\n", hash)
 }
 
