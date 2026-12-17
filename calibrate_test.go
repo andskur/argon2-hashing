@@ -2,6 +2,7 @@ package argon2
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	stdtime "time"
 
@@ -41,12 +42,113 @@ func TestCalibrateTooShortTarget(t *testing.T) {
 		t.Skip("skipping calibration timing test in short mode")
 	}
 
-	got, err := Calibrate(1*stdtime.Nanosecond, 1024)
+	cases := []struct {
+		name     string
+		memoryKB uint32
+	}{
+		{"RecommendedMemory", RecommendedMemory},
+		{"1 MiB", 1024},
+		{"32 KiB", 8 * uint32(RecommendedThreads)},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := Calibrate(1*stdtime.Nanosecond, tc.memoryKB)
+			if got != 1 {
+				t.Errorf("Calibrate(1ns, %d) time = %d, want 1", tc.memoryKB, got)
+			}
+			if !errors.Is(err, ErrCalibration) {
+				t.Errorf("Calibrate(1ns, %d) err = %v, want ErrCalibration", tc.memoryKB, err)
+			}
+		})
+	}
+}
+
+func TestCalibrateWithCoarseTimerBatchFallback(t *testing.T) {
+	calls := 0
+	got, err := calibrateWith(1*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		if timeCost != 1 {
+			t.Fatalf("unexpected timeCost = %d, want 1", timeCost)
+		}
+		calls++
+		if calls <= 4 {
+			return 0
+		}
+		if (calls-4)%5 == 0 {
+			return 15 * stdtime.Millisecond
+		}
+		return 0
+	})
 	if got != 1 {
-		t.Errorf("Calibrate(1ns, 1024) time = %d, want 1", got)
+		t.Errorf("calibrateWith time = %d, want 1", got)
 	}
 	if !errors.Is(err, ErrCalibration) {
-		t.Errorf("Calibrate(1ns, 1024) err = %v, want ErrCalibration", err)
+		t.Errorf("calibrateWith err = %v, want ErrCalibration", err)
+	}
+	if calls != 9 {
+		t.Errorf("calls = %d, want 9 (1 warmup + 3 median + 5 batch)", calls)
+	}
+}
+
+func TestCalibrateWithStepDownToTooSlowOne(t *testing.T) {
+	var seen []uint32
+	calls := 0
+	got, err := calibrateWith(10*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		calls++
+		if calls <= 4 {
+			return 2 * stdtime.Millisecond
+		}
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * 15 * stdtime.Millisecond
+	})
+	if got != 1 {
+		t.Errorf("calibrateWith time = %d, want 1", got)
+	}
+	if !errors.Is(err, ErrCalibration) {
+		t.Errorf("calibrateWith err = %v, want ErrCalibration", err)
+	}
+	if len(seen) == 0 || seen[len(seen)-1] != 1 {
+		t.Errorf("step-down sequence = %v, want final attempt at timeCost 1", seen)
+	}
+}
+
+func TestCalibrateWithStepDownConverges(t *testing.T) {
+	var seen []uint32
+	calls := 0
+	got, err := calibrateWith(50*stdtime.Millisecond, RecommendedMemory, func(timeCost uint32) stdtime.Duration {
+		calls++
+		if calls <= 4 {
+			return 5 * stdtime.Millisecond
+		}
+		seen = append(seen, timeCost)
+		return stdtime.Duration(timeCost) * 8 * stdtime.Millisecond
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != 6 {
+		t.Errorf("calibrateWith time = %d, want 6", got)
+	}
+	if !slices.Equal(seen, []uint32{10, 6}) {
+		t.Errorf("step-down sequence = %v, want [10 6]", seen)
+	}
+}
+
+func TestCalibrateWithZeroClockTerminates(t *testing.T) {
+	calls := 0
+	got, err := calibrateWith(10*stdtime.Millisecond, RecommendedMemory, func(uint32) stdtime.Duration {
+		calls++
+		return 0
+	})
+	if err != nil {
+		t.Fatalf("calibrateWith unexpected err = %v", err)
+	}
+	if got != defaultMaxTime {
+		t.Errorf("calibrateWith time = %d, want %d", got, defaultMaxTime)
+	}
+	wantCalls := 1 + 3 + calibrationMaxBatch + 1
+	if calls != wantCalls {
+		t.Errorf("calls = %d, want %d", calls, wantCalls)
 	}
 }
 
