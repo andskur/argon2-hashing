@@ -147,7 +147,7 @@ h := &argon2.Hasher{
 
 * `Check` looks up the `pepper=<id>` parameter in `Pepper.Key` or `Pepper.Previous`, returning `ErrUnknownPepper` if the ID is missing or `Pepper` is nil.
 * `NeedsRehash` returns `true` for hashes signed with a retired ID in `Previous` or hashes missing a pepper when `Pepper != nil` or `RequirePepper` is true.
-* When `RequirePepper` is true, `NewHash` and `Check` reject unpeppered hashes (including bcrypt hashes) with `ErrPepperRequired`.
+* When `RequirePepper` is true, `NewHash` returns `ErrPepperRequired` when no `Pepper` is configured, and `Check` rejects unpeppered hashes (including bcrypt hashes) with `ErrPepperRequired`.
 * CLI users: `--pepper-file` reads the file byte-for-byte (including any trailing newline), so generate raw binary key files, for example:
   ```sh
   openssl rand -out pepper.key 32
@@ -176,8 +176,8 @@ Passwords are read from the terminal without echo or from piped stdin (with a si
 
 [RFC 9106](https://www.rfc-editor.org/rfc/rfc9106) Section 4 defines two recommended Argon2id configurations:
 
-1. **First option (memory-constrained environments with abundant RAM):** `t=1`, `m=2 GiB` (`2*1024*1024` KiB), `p=4`.
-2. **Second option (general servers, package default):** `t=3`, `m=64 MiB` (`65536` KiB), `p=4`.
+1. **First recommended option:** `t=1`, `m=2 GiB` (`2*1024*1024` KiB), `p=4`, when 2 GiB per hash is affordable.
+2. **Second recommended option (memory-constrained, package default):** `t=3`, `m=64 MiB` (`65536` KiB), `p=4`.
 
 The package defaults (`RecommendedTime = 3`, `RecommendedMemory = 65536`, `RecommendedThreads = 4`) match RFC 9106's second option and exceed the minimum configurations in the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
 

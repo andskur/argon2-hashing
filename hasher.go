@@ -49,11 +49,12 @@ type Hasher struct {
 	KeyLen   uint32 // 0 means 32; minimum 32 on write
 
 	Pepper *Pepper
-	// RequirePepper rejects unpeppered hashes during NewHash and Check with
-	// ErrPepperRequired. Because bcrypt hashes cannot carry a pepper, Check
-	// also rejects bcrypt hashes with ErrPepperRequired when RequirePepper is
-	// true. Deployments migrating bcrypt users at login must keep
-	// RequirePepper false until bcrypt migration finishes, then enable it.
+	// RequirePepper requires a Pepper to be configured and enforced: NewHash
+	// returns ErrPepperRequired when no Pepper is configured, and Check rejects
+	// unpeppered hashes (including bcrypt) with ErrPepperRequired. Because
+	// bcrypt hashes cannot carry a pepper, deployments migrating bcrypt users
+	// at login must keep RequirePepper false until bcrypt migration finishes,
+	// then enable it.
 	RequirePepper bool
 	// AcceptBcrypt enables verification of $2a$, $2b$, and $2y$ bcrypt hashes
 	// in Check and NeedsRehash (which always reports true for valid bcrypt

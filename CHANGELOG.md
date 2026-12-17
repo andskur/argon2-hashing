@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * New sentinel errors: `ErrUnsupportedHash`, `ErrHashTooCostly`, `ErrUnknownPepper`, `ErrPepperRequired`, and `ErrCalibration`.
 * Terminal CLI `cmd/argon2-hashing` with `hash`, `verify`, `calibrate`, and `inspect` subcommands, reading passwords from terminal without echo (`golang.org/x/term`) or piped stdin.
 * GitHub Actions CI (`.github/workflows/ci.yml`) running `gofmt`, `go vet`, `staticcheck`, `govulncheck`, `go test -race -cover`, and fuzz tests across Go 1.26.x and 1.27.x on Linux, macOS, and Windows, plus `.github/dependabot.yml`.
-* Reference vector tests (RFC 9106 / reference `test.c`), cross-library interop fixtures (`argon2-cffi`, `libsodium`, PHP), `v0.1.3` legacy hash fixtures, malformed input tests, fuzz tests (`FuzzCheck`, `FuzzRoundTrip`), and benchmarks.
+* Reference vector tests (reference implementation `test.c`), cross-library interop fixtures (`argon2-cffi`, `libsodium`, PHP), `v0.1.3` legacy hash fixtures, malformed input tests, fuzz tests (`FuzzCheck`, `FuzzRoundTrip`), and benchmarks.
 
 ### Changed
 
