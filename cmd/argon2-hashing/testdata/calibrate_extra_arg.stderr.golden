@@ -1,0 +1,8 @@
+calibrate: expected 0 positional arguments, got 1
+
+Usage:
+  argon2-hashing calibrate [-target 500ms] [-m 65536]
+
+Flags:
+  -target duration   target hashing duration (> 0) (default 500ms)
+  -m uint            Argon2id memory cost in KiB (>= 32) (default 65536)

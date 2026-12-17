@@ -1,0 +1,1 @@
+hash: both --pepper-file and --pepper-id must be provided together
