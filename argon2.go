@@ -9,11 +9,8 @@ package argon2
 
 import (
 	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
-	"strconv"
-	"strings"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -96,78 +93,25 @@ func GenerateRandomBytes(n uint32) ([]byte, error) {
 // The comparison performed by this function is constant-time. It returns nil
 // on success, and an error if the derived keys do not match.
 func CompareHashAndPassword(hash, password []byte) error {
-	// Decode existing hash, retrieve params and salt.
-	p, salt, hash, err := decodeHash(hash)
-	if err != nil {
-		return err
-	}
-
-	// hashing the cleartext password with the same parameters and salt
-	otherHash := argon2.IDKey([]byte(password), salt, p.Iterations, p.Memory, p.Parallelism, p.KeyLength)
-
-	// Check that the contents of the hashed passwords are identical. Note
-	// that we are using the subtle.ConstantTimeCompare() function for this
-	// to help prevent timing attacks.
-	if subtle.ConstantTimeCompare(hash, otherHash) == 1 {
-		return nil
-	}
-
-	return ErrMismatchedHashAndPassword
+	return (&Hasher{}).Check(string(hash), string(password))
 }
 
 // decodeHash extracts the parameters, salt and derived key from the
 // provided hash. It returns an error if the hash format is invalid and/or
 // the parameters are invalid.
 func decodeHash(encodedHash []byte) (p *Params, salt, hash []byte, err error) {
-	vals := strings.Split(string(encodedHash), "$")
-
-	if len(vals) != 7 {
-		return nil, nil, nil, ErrInvalidHash
-	}
-
-	// Check argon2 version
-	version, err := strconv.Atoi(vals[1])
+	parsed, err := parseArgon2Hash(string(encodedHash), DefaultLimits)
 	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
+		return nil, nil, nil, err
 	}
-	if version != argon2.Version {
-		return nil, nil, nil, ErrIncompatibleVersion
+	p = &Params{
+		Memory:      parsed.memoryKB,
+		Iterations:  parsed.time,
+		Parallelism: parsed.threads,
+		SaltLength:  uint32(len(parsed.salt)),
+		KeyLength:   uint32(len(parsed.key)),
 	}
-
-	// Parsing parameters
-	p = &Params{}
-
-	memory, err := strconv.Atoi(vals[2])
-	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
-	}
-	p.Memory = uint32(memory)
-
-	iterations, err := strconv.Atoi(vals[3])
-	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
-	}
-	p.Iterations = uint32(iterations)
-
-	parallelism, err := strconv.Atoi(vals[4])
-	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
-	}
-	p.Parallelism = uint8(parallelism)
-
-	salt, err = base64.RawStdEncoding.DecodeString(vals[5])
-	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
-	}
-	p.SaltLength = uint32(len(salt))
-
-	hash, err = base64.RawStdEncoding.DecodeString(vals[6])
-	if err != nil {
-		return nil, nil, nil, ErrInvalidHash
-	}
-	p.KeyLength = uint32(len(hash))
-
-	return p, salt, hash, nil
+	return p, parsed.salt, parsed.key, nil
 }
 
 // Check checks that the parameters are valid for input into the
