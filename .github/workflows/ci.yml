@@ -78,7 +78,14 @@ jobs:
 
       - name: Run tests
         shell: bash
-        run: go test -race -cover ./...
+        run: go test -race -covermode=atomic -coverprofile=coverage.out ./...
+
+      - name: Upload coverage to Codecov
+        if: matrix.os == 'ubuntu-latest' && matrix.go == '1.27.x'
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage.out
+          disable_search: true
 
       - name: Run fuzz tests
         if: matrix.os == 'ubuntu-latest' && matrix.go == '1.27.x'

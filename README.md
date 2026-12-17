@@ -3,6 +3,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/andskur/argon2-hashing.svg)](https://pkg.go.dev/github.com/andskur/argon2-hashing)
 [![CI](https://github.com/andskur/argon2-hashing/actions/workflows/ci.yml/badge.svg)](https://github.com/andskur/argon2-hashing/actions/workflows/ci.yml)
 [![Go Report Card](https://goreportcard.com/badge/github.com/andskur/argon2-hashing)](https://goreportcard.com/report/github.com/andskur/argon2-hashing)
+[![codecov](https://codecov.io/gh/andskur/argon2-hashing/graph/badge.svg)](https://app.codecov.io/gh/andskur/argon2-hashing)
 
 **argon2-hashing** (`package argon2`) provides Argon2id password hashing and constant-time verification on top of Go's [golang.org/x/crypto/argon2](https://pkg.go.dev/golang.org/x/crypto/argon2) package.
 
