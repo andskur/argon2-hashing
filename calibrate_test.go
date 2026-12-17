@@ -4,6 +4,8 @@ import (
 	"errors"
 	"testing"
 	stdtime "time"
+
+	xargon2 "golang.org/x/crypto/argon2"
 )
 
 func TestCalibrateInvalidParams(t *testing.T) {
@@ -48,30 +50,41 @@ func TestCalibrateTooShortTarget(t *testing.T) {
 	}
 }
 
+func measureSinglePass(memoryKB uint32) stdtime.Duration {
+	_ = xargon2.IDKey(calibrationPassword, calibrationSalt, 1, memoryKB, RecommendedThreads, defaultKeyLen)
+	start := stdtime.Now()
+	_ = xargon2.IDKey(calibrationPassword, calibrationSalt, 1, memoryKB, RecommendedThreads, defaultKeyLen)
+	return stdtime.Since(start)
+}
+
 func TestCalibrateReasonableTarget(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping calibration timing test in short mode")
 	}
 
-	cases := []struct {
-		name     string
-		target   stdtime.Duration
-		memoryKB uint32
-	}{
-		{"100ms at 256 KiB", 100 * stdtime.Millisecond, 256},
-		{"200ms at 1 MiB", 200 * stdtime.Millisecond, 1024},
-		{"500ms at 4 MiB", 500 * stdtime.Millisecond, 4 * 1024},
-	}
+	t.Run("reasonable target at 1 MiB", func(t *testing.T) {
+		d := measureSinglePass(1024)
+		target := max(8*d, 20*stdtime.Millisecond)
 
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := Calibrate(tc.target, tc.memoryKB)
-			if err != nil {
-				t.Fatalf("Calibrate(%v, %d) unexpected error: %v", tc.target, tc.memoryKB, err)
-			}
-			if got < 1 || got > defaultMaxTime {
-				t.Errorf("Calibrate(%v, %d) time = %d, want in [1, %d]", tc.target, tc.memoryKB, got, defaultMaxTime)
-			}
-		})
-	}
+		got, err := Calibrate(target, 1024)
+		if err != nil {
+			t.Fatalf("Calibrate(%v, 1024) unexpected error: %v", target, err)
+		}
+		if got < 1 || got > defaultMaxTime {
+			t.Errorf("Calibrate(%v, 1024) time = %d, want in [1, %d]", target, got, defaultMaxTime)
+		}
+	})
+
+	t.Run("clamped to defaultMaxTime at 256 KiB", func(t *testing.T) {
+		d := measureSinglePass(256)
+		target := max(64*d, 50*stdtime.Millisecond)
+
+		got, err := Calibrate(target, 256)
+		if err != nil {
+			t.Fatalf("Calibrate(%v, 256) unexpected error: %v", target, err)
+		}
+		if got != defaultMaxTime {
+			t.Errorf("Calibrate(%v, 256) time = %d, want %d", target, got, defaultMaxTime)
+		}
+	})
 }

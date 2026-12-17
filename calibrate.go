@@ -22,7 +22,7 @@ var (
 //
 // If t is not positive or memoryKB is below 8*RecommendedThreads (32 KiB),
 // Calibrate returns 0 and ErrInvalidParams. If memoryKB exceeds
-// defaultMaxMemoryKB (2 GiB), it returns 0 and ErrHashTooCostly. If a single
+// 2 GiB (2*1024*1024 KiB), it returns 0 and ErrHashTooCostly. If a single
 // pass at time cost 1 already exceeds t, Calibrate returns 1 and
 // ErrCalibration.
 func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
@@ -67,10 +67,21 @@ func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
 	for est > 1 {
 		start := stdtime.Now()
 		_ = xargon2.IDKey(calibrationPassword, calibrationSalt, est, memoryKB, RecommendedThreads, defaultKeyLen)
-		if stdtime.Since(start) <= t {
+		elapsed := stdtime.Since(start)
+		if elapsed <= t {
 			break
 		}
-		est--
+		var next uint32
+		if elapsed > 0 {
+			next = uint32(int64(est) * int64(t) / int64(elapsed))
+		}
+		if next >= est {
+			next = est - 1
+		}
+		if next < 1 {
+			next = 1
+		}
+		est = next
 	}
 
 	// Step 5: Return the calibrated time cost.
