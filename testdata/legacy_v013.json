@@ -1,0 +1,65 @@
+{
+  "tool_version": "github.com/andskur/argon2-hashing v0.1.3 (GenerateFromPassword)",
+  "fixtures": [
+    {
+      "name": "default params",
+      "password": "correct horse battery staple",
+      "hash": "argon2id$19$65536$3$2$lIX7tQQymyPCDpYY3x2LTg$AmVqG8xvISV0HDKgD5VTRF7eADjvEo+xsHuHfDE10uQ",
+      "time": 3,
+      "memory_kb": 65536,
+      "threads": 2,
+      "salt_len": 16,
+      "key_len": 32
+    },
+    {
+      "name": "empty password",
+      "password": "",
+      "hash": "argon2id$19$8192$1$1$syIC5n4itdReKdjKu0Qwlg$Zr2zY4RiZn4IesRZUQpKN7qM3IHQ+giJPMWY2dSeVZo",
+      "time": 1,
+      "memory_kb": 8192,
+      "threads": 1,
+      "salt_len": 16,
+      "key_len": 32
+    },
+    {
+      "name": "unicode password",
+      "password": "p\u00e4ssw\u00f6rd-\ud83d\udd11-\u65e5\u672c\u8a9e",
+      "hash": "argon2id$19$8192$2$2$YCS6Nd9PsZXZOP0Tykb0Kg$vfWdcbnjCMw7X1RLbXLbq6l2prDjLKkPdf6bFpnYK8k",
+      "time": 2,
+      "memory_kb": 8192,
+      "threads": 2,
+      "salt_len": 16,
+      "key_len": 32
+    },
+    {
+      "name": "long 100-byte password",
+      "password": "a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5",
+      "hash": "argon2id$19$8192$1$4$0ATjU8Ay9ap3cwbZw6lnug$sfAvnxs9y7d+26w7lCzH9i1vv2NdyjMOzzP3wCMjdLU",
+      "time": 1,
+      "memory_kb": 8192,
+      "threads": 4,
+      "salt_len": 16,
+      "key_len": 32
+    },
+    {
+      "name": "min 8-byte salt and 16-byte key",
+      "password": "min-lengths-secret",
+      "hash": "argon2id$19$8192$2$1$vW9Dki5pSv8$QX+3IXNPFrf7e97O+9B3sQ",
+      "time": 2,
+      "memory_kb": 8192,
+      "threads": 1,
+      "salt_len": 8,
+      "key_len": 16
+    },
+    {
+      "name": "max 64-byte salt and 64-byte key",
+      "password": "max-lengths-secret",
+      "hash": "argon2id$19$8192$1$2$wWFQwM2PbGK18QJZfut8/odOwpFZNWNryWoiQw2JTYPmHa1HYX4+jB/B7ZzqkgiAKV2AjhkZZlaX5yreRZbBoA$9v8Nzrh7bAv7bSI1yy0lhVJShdrzjwKyInoqNR+WOyLrJpibq0wjmfQksYFaZlqvX9PfWbEUimUaLD1EOeIa0Q",
+      "time": 1,
+      "memory_kb": 8192,
+      "threads": 2,
+      "salt_len": 64,
+      "key_len": 64
+    }
+  ]
+}

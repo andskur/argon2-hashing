@@ -1,0 +1,80 @@
+{
+  "sources": {
+    "argon2-cffi": "argon2-cffi 25.1.0 (argon2-cffi-bindings 26.2.0)",
+    "libsodium-pynacl": "pynacl 1.6.2 (bundled libsodium crypto_pwhash_argon2id)",
+    "libsodium-upstream": "github.com/jedisct1/libsodium test/default/pwhash_argon2id.c (tv3)",
+    "php": "github.com/php/php-src ext/standard/tests/password/password_verify_argon2.phpt"
+  },
+  "fixtures": [
+    {
+      "name": "argon2-cffi ascii cost 2/1024/2",
+      "source": "argon2-cffi",
+      "tool_version": "argon2-cffi 25.1.0 (argon2-cffi-bindings 26.2.0)",
+      "password": "correct horse battery staple",
+      "hash": "$argon2id$v=19$m=1024,t=2,p=2$EQaVsi6V14FDNMkP/eWSuw$UT7d8Q4MR5G7J5hFwgUPdmQ1HHlRrmp0TWg1OmKT/4c",
+      "time": 2,
+      "memory_kb": 1024,
+      "threads": 2
+    },
+    {
+      "name": "argon2-cffi unicode cost 3/65536/4",
+      "source": "argon2-cffi",
+      "tool_version": "argon2-cffi 25.1.0 (argon2-cffi-bindings 26.2.0)",
+      "password": "p@ssw0rd-unicode-\ud83d\udd11",
+      "hash": "$argon2id$v=19$m=65536,t=3,p=4$tB/ktPrvNqRQz63d2892yQ$U2JiJUzFw7ajZJFsXTxQ09bhbVgOdKvH1CadkPrRyB4",
+      "time": 3,
+      "memory_kb": 65536,
+      "threads": 4
+    },
+    {
+      "name": "argon2-cffi empty password cost 2/1024/2",
+      "source": "argon2-cffi",
+      "tool_version": "argon2-cffi 25.1.0 (argon2-cffi-bindings 26.2.0)",
+      "password": "",
+      "hash": "$argon2id$v=19$m=1024,t=2,p=2$OkD4jQXJo/sL19hDF5u6ww$chqXToBp3AfL/jidTVHQ01J1Th00mdzd+oH8eIG5gc4",
+      "time": 2,
+      "memory_kb": 1024,
+      "threads": 2
+    },
+    {
+      "name": "libsodium pynacl ascii cost 2/1024/1",
+      "source": "libsodium-pynacl",
+      "tool_version": "pynacl 1.6.2 (bundled libsodium)",
+      "password": "correct horse battery staple",
+      "hash": "$argon2id$v=19$m=1024,t=2,p=1$c5HDm91i2wXXIKQdQjOjwA$sDAFIFoMHOgAfS6QuxyPwN8aGmVcaIRN/s87RVu72VQ",
+      "time": 2,
+      "memory_kb": 1024,
+      "threads": 1
+    },
+    {
+      "name": "libsodium pynacl utf8 cost 3/65536/1",
+      "source": "libsodium-pynacl",
+      "tool_version": "pynacl 1.6.2 (bundled libsodium)",
+      "password": "sodium-test-\u00e9",
+      "hash": "$argon2id$v=19$m=65536,t=3,p=1$16pXnJyrR1OogEbsBDklEA$o2VDwvfJMB3nv6JNjOjHTjHdWR1011dZn2HASKSr2u0",
+      "time": 3,
+      "memory_kb": 65536,
+      "threads": 1
+    },
+    {
+      "name": "libsodium upstream tv3 empty password cost 2/4882/1",
+      "source": "libsodium-upstream",
+      "tool_version": "jedisct1/libsodium master test/default/pwhash_argon2id.c",
+      "password": "",
+      "hash": "$argon2id$v=19$m=4882,t=2,p=1$bA81arsiXysd3WbTRzmEOw$Nm8QBM+7RH1DXo9rvp5cwKEOOOfD2g6JuxlXihoNcpE",
+      "time": 2,
+      "memory_kb": 4882,
+      "threads": 1
+    },
+    {
+      "name": "php password_verify_argon2.phpt cost 2/1024/2",
+      "source": "php",
+      "tool_version": "php/php-src master ext/standard/tests/password/password_verify_argon2.phpt",
+      "password": "test",
+      "hash": "$argon2id$v=19$m=1024,t=2,p=2$WS90MHJhd3AwSC5xTDJpZg$8tn2DaIJR2/UX4Cjcy2t3EZaLDL/qh+NbLQAOvTmdAg",
+      "time": 2,
+      "memory_kb": 1024,
+      "threads": 2
+    }
+  ]
+}
