@@ -8,7 +8,7 @@
 **argon2-hashing** (`package argon2`) provides Argon2id password hashing and constant-time verification on top of Go's [golang.org/x/crypto/argon2](https://pkg.go.dev/golang.org/x/crypto/argon2) package.
 
 With this library you can:
-* Hash passwords with Argon2id using a `crypto/rand` salt and standard [PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md) (`$argon2id$v=19$m=...,t=...,p=...$salt$hash`).
+* Hash passwords with Argon2id using a `crypto/rand` salt and standard [PHC string format](https://c2sp.org/phc-strings) (`$argon2id$v=19$m=...,t=...,p=...$salt$hash`).
 * Verify hashes in constant time with strict pre-hashing parameter, length, and cost bounds (`Limits`).
 * Detect stale parameters, legacy v0.1 hashes, retired pepper IDs, or bcrypt hashes with `NeedsRehash`, and upgrade them at login.
 * Calibrate the Argon2id time cost on your production hardware with `Calibrate`.
@@ -23,13 +23,13 @@ The package-level API matches the high-level Argon2 API accepted in [golang/go#1
 Requires **Go 1.26 or later**.
 
 ```sh
-go get github.com/andskur/argon2-hashing@v0.2.0
+go get github.com/andskur/argon2-hashing@v0.2.1
 ```
 
 To install the CLI tool:
 
 ```sh
-go install github.com/andskur/argon2-hashing/cmd/argon2-hashing@v0.2.0
+go install github.com/andskur/argon2-hashing/cmd/argon2-hashing@v0.2.1
 ```
 
 ## Quick Start
@@ -81,7 +81,8 @@ func main() {
 }
 ```
 
-* `NewHash(password, time, memoryKB)` uses `RecommendedThreads` (4), a 16-byte random salt, and a 32-byte derived key.
+* `NewHash(password, time, memoryKB)` uses `RecommendedThreads` (4), a 16-byte random salt, and a 32-byte derived key. Unpeppered hashes conform to the [C2SP phc-strings](https://c2sp.org/phc-strings) specification.
+* `NewHash`, `Calibrate`, and `NeedsRehash` enforce a minimum `memoryKB` of 19 MiB (`19456` KiB, OWASP minimum) and return `ErrInvalidParams` below it to catch values passed in MiB by mistake (for example `64` instead of `65536`). Callers that need lower memory can use `Hasher` (which keeps its `8 * p` KiB floor), and `Check` and `Cost` still read stored low-memory hashes.
 * `Check(hash, password)` and `Cost(hash)` read standard PHC Argon2id (`v=19`) hashes as well as v0.1 legacy hashes. At the package level, bcrypt, `argon2i`, `argon2d`, and hashes with `keyid` or `data` parameters return `ErrUnsupportedHash`.
 * `Calibrate(target, memoryKB)` benchmarks Argon2id on the current machine to choose a `time` cost for a target duration (for example, `500 * time.Millisecond`). Run `Calibrate` at deploy time or service start-up on production hardware, never on the request path.
 
@@ -90,7 +91,7 @@ func main() {
 v0.2.0 switches from the custom v0.1 format (`argon2id$19$65536$3$2$salt$hash`) to standard PHC strings (`$argon2id$v=19$m=65536,t=3,p=4$...`).
 
 * **Mixed-version rollout rule:** v0.1.x cannot parse standard PHC strings, while v0.2.0 still verifies v0.1 legacy strings and reports `NeedsRehash == true` for them. **Deploy v0.2.0 to every instance before any instance writes a new hash** (or keep all writes on one version until the rollout finishes).
-* **Strict parsing and bounds:** v0.2.0 enforces bounds before allocating memory or running Argon2id (`MaxMemoryKB` default 2 GiB, `MaxTime` 32, `MaxThreads` 64, `MaxHashLen` 512 bytes, salt 8-64 bytes, key 16-64 bytes on read and 32-64 bytes on write). Legacy v0.1 hashes with a salt or key longer than 64 bytes now fail with `ErrInvalidHash` even if `Limits` are raised, and costs above `Limits` fail with `ErrHashTooCostly`.
+* **Strict parsing and bounds:** v0.2.x enforces bounds before allocating memory or running Argon2id (`MaxMemoryKB` default 2 GiB, `MaxTime` 32, `MaxThreads` 64, `MaxHashLen` 512 bytes, salt 8-48 bytes on write and 8-64 bytes on read, key 16-64 bytes on read and 32-64 bytes on write). Every hash written by v0.2.0 or v0.1.3 with a salt up to 64 bytes still verifies, while legacy v0.1 hashes with a salt or key longer than 64 bytes fail with `ErrInvalidHash` even if `Limits` are raised, and costs above `Limits` fail with `ErrHashTooCostly`.
 * **Backward-compatible wrappers:** `GenerateFromPassword`, `CompareHashAndPassword`, `Params`, `DefaultParams`, `Params.Check`, and `GenerateRandomBytes` remain as deprecated wrappers so existing callers still compile. `GenerateFromPassword` now writes standard PHC strings and validates parameters before generating a salt.
 
 ## bcrypt Migration
@@ -128,7 +129,7 @@ A `Pepper` applies an application-wide secret key via `HMAC-SHA256(Key, password
 $argon2id$v=19$m=65536,t=3,p=4,pepper=k2$<salt>$<hash>
 ```
 
-Because `pepper=<id>` is specific to this library, peppered hashes are unreadable to other Argon2 libraries by design.
+Unpeppered hashes follow the [C2SP phc-strings](https://c2sp.org/phc-strings) specification. Peppered hashes add a `,pepper=<id>` parameter that the spec does not define (never mapped to C2SP's `keyid`, which identifies a key for Argon2's secret input), so other Argon2 libraries will not read peppered hashes.
 
 To rotate keys without invalidating existing users, set the new active key in `Pepper.ID` / `Pepper.Key` and keep retired keys in `Pepper.Previous` (read-only):
 
@@ -159,7 +160,7 @@ h := &argon2.Hasher{
 Install the CLI:
 
 ```sh
-go install github.com/andskur/argon2-hashing/cmd/argon2-hashing@v0.2.0
+go install github.com/andskur/argon2-hashing/cmd/argon2-hashing@v0.2.1
 ```
 
 Passwords are read from the terminal without echo or from piped stdin (with a single trailing `\r\n` or `\n` stripped), never from CLI arguments. Pepper keys are read from `--pepper-file`, never passed as flags.
@@ -180,14 +181,16 @@ Passwords are read from the terminal without echo or from piped stdin (with a si
 1. **First recommended option:** `t=1`, `m=2 GiB` (`2*1024*1024` KiB), `p=4`, when 2 GiB per hash is affordable.
 2. **Second recommended option (memory-constrained, package default):** `t=3`, `m=64 MiB` (`65536` KiB), `p=4`.
 
-The package defaults (`RecommendedTime = 3`, `RecommendedMemory = 65536`, `RecommendedThreads = 4`) match RFC 9106's second option and exceed the minimum configurations in the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html).
+The package defaults (`RecommendedTime = 3`, `RecommendedMemory = 65536`, `RecommendedThreads = 4`) match RFC 9106's second option and exceed the minimum configurations in the [OWASP Password Storage Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Beside `RecommendedMemory`, the package-level `NewHash`, `Calibrate`, and `NeedsRehash` functions enforce a 19 MiB (`19456` KiB, OWASP minimum) floor and return `ErrInvalidParams` below it to catch values passed in MiB by mistake (for example `64` instead of `65536`). `Hasher` keeps its `8 * p` KiB floor, and `Check` and `Cost` still read stored low-memory hashes.
+
+Unpeppered hashes conform to the [C2SP phc-strings](https://c2sp.org/phc-strings) specification (peppered hashes add `,pepper=<id>`, which is not in the spec and is never mapped to `keyid`).
 
 Argon2id accepts the following parameters:
-* `m` (`MemoryKB`): Memory usage in kibibytes (KiB). Must be at least `8 * p`.
+* `m` (`MemoryKB`): Memory usage in kibibytes (KiB). Must be at least `19456` KiB for `NewHash`, `Calibrate`, and `NeedsRehash`, or at least `8 * p` KiB for `Hasher`.
 * `t` (`Time`): Number of passes (iterations) over memory.
 * `p` (`Threads`): Number of parallel lanes (threads). Changing `p` changes the derived key output, so `NewHash` keeps it fixed at `RecommendedThreads` (4).
-* `SaltLen`: Random salt length in bytes (default 16, valid range 8-64).
-* `KeyLen`: Derived key length in bytes (default 32, valid range 32-64 on write and 16-64 on read).
+* `SaltLen`: Random salt length in bytes (16 by default, valid range 8-48 on write to match C2SP `phc-strings`, and 8-64 on read so every hash written by v0.2.0 or v0.1.3 still verifies).
+* `KeyLen`: Derived key length in bytes (32 by default, valid range 32-64 on write, and 16-64 on read, which is stricter than C2SP `phc-strings`'s 12-byte minimum).
 
 To tune `t` for your hardware and latency budget (for example 250ms-500ms), run `Calibrate(target, memoryKB)` or `argon2-hashing calibrate` at deploy time or service start-up on production hardware, never on the request path. If a single pass at `t=1` already exceeds `target`, `Calibrate` returns `1` and `ErrCalibration` so you can lower `memoryKB`.
 

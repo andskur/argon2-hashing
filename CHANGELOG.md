@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-18
+
+### Changed
+
+* **Salt cap on write:** Salts are capped at 48 bytes on write (`Hasher.NewHash`, package-level `NewHash`, and deprecated `GenerateFromPassword`), returning `ErrInvalidParams` above 48 bytes to match the C2SP `phc-strings` spec.
+* **Package-level memory floor:** `NewHash`, `Calibrate`, `NeedsRehash` (and the CLI `-m` flag) enforce a minimum of 19 MiB (`19456` KiB, OWASP minimum), returning `ErrInvalidParams` below it to catch memory values given in MiB by mistake. `Hasher` and the deprecated `v0.1` functions keep their existing lower floors.
+
+### Unchanged
+
+* Every hash written by `v0.1.3` or `v0.2.0` still verifies: `Check` and `Cost` continue accepting salts up to 64 bytes and stored low-memory hashes.
+
+### Added
+
+* Go doc examples `ExampleNewHash`, `ExampleCheck`, and `ExampleNeedsRehash` in `example_test.go`.
+* C2SP `phc-strings` conformance test suite in `c2sp_test.go` and 48/49-byte salt fuzz seeds in `fuzz_test.go`.
+
+### Docs
+
+* Updated format link to `https://c2sp.org/phc-strings`, documented the `,pepper=<id>` extension in `README.md` and `SECURITY.md`, noted the 16-byte minimum read output (stricter than C2SP's 12 bytes), and documented the package-level 19 MiB memory floor beside `RecommendedMemory`.
+
 ## [0.2.0] - 2026-12-17
 
 ### Upgrade and Rollout Notes
@@ -46,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Previous stable release using the `v0.1` custom hash format (`argon2id$19$m$t$p$salt$hash`).
 
-[Unreleased]: https://github.com/andskur/argon2-hashing/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/andskur/argon2-hashing/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/andskur/argon2-hashing/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/andskur/argon2-hashing/compare/v0.1.3...v0.2.0
 [0.1.3]: https://github.com/andskur/argon2-hashing/releases/tag/v0.1.3
