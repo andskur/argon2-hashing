@@ -19,7 +19,8 @@ func TestCalibrateInvalidParams(t *testing.T) {
 		{"zero duration", 0, RecommendedMemory, ErrInvalidParams},
 		{"negative duration", -100 * stdtime.Millisecond, RecommendedMemory, ErrInvalidParams},
 		{"zero memory", 100 * stdtime.Millisecond, 0, ErrInvalidParams},
-		{"memory below 8*RecommendedThreads", 100 * stdtime.Millisecond, 8*uint32(RecommendedThreads) - 1, ErrInvalidParams},
+		{"memory in MiB by mistake (64)", 100 * stdtime.Millisecond, 64, ErrInvalidParams},
+		{"memory one below minMemoryKB", 100 * stdtime.Millisecond, minMemoryKB - 1, ErrInvalidParams},
 		{"invalid duration checked before costly memory", 0, defaultMaxMemoryKB + 1, ErrInvalidParams},
 		{"memory above defaultMaxMemoryKB", 100 * stdtime.Millisecond, defaultMaxMemoryKB + 1, ErrHashTooCostly},
 	}
@@ -47,8 +48,8 @@ func TestCalibrateTooShortTarget(t *testing.T) {
 		memoryKB uint32
 	}{
 		{"RecommendedMemory", RecommendedMemory},
-		{"1 MiB", 1024},
-		{"32 KiB", 8 * uint32(RecommendedThreads)},
+		{"32 MiB", 32 * 1024},
+		{"19 MiB (minMemoryKB)", minMemoryKB},
 	}
 
 	for _, tc := range cases {
@@ -267,29 +268,29 @@ func TestCalibrateReasonableTarget(t *testing.T) {
 		t.Skip("skipping wall-clock timing assertions under -race")
 	}
 
-	t.Run("reasonable target at 1 MiB", func(t *testing.T) {
-		d := measureSinglePass(1024)
-		target := max(16*d, 50*stdtime.Millisecond)
+	t.Run("reasonable target at minMemoryKB", func(t *testing.T) {
+		d := measureSinglePass(minMemoryKB)
+		target := max(4*d, 50*stdtime.Millisecond)
 
-		got, err := Calibrate(target, 1024)
+		got, err := Calibrate(target, minMemoryKB)
 		if err != nil {
-			t.Fatalf("Calibrate(%v, 1024) unexpected error: %v", target, err)
+			t.Fatalf("Calibrate(%v, %d) unexpected error: %v", target, minMemoryKB, err)
 		}
 		if got < 1 || got > defaultMaxTime {
-			t.Errorf("Calibrate(%v, 1024) time = %d, want in [1, %d]", target, got, defaultMaxTime)
+			t.Errorf("Calibrate(%v, %d) time = %d, want in [1, %d]", target, minMemoryKB, got, defaultMaxTime)
 		}
 	})
 
-	t.Run("clamped to defaultMaxTime at 256 KiB", func(t *testing.T) {
-		d := measureSinglePass(256)
-		target := max(128*d, 100*stdtime.Millisecond)
+	t.Run("clamped to defaultMaxTime at minMemoryKB", func(t *testing.T) {
+		d := measureSinglePass(minMemoryKB)
+		target := max(64*d, 500*stdtime.Millisecond)
 
-		got, err := Calibrate(target, 256)
+		got, err := Calibrate(target, minMemoryKB)
 		if err != nil {
-			t.Fatalf("Calibrate(%v, 256) unexpected error: %v", target, err)
+			t.Fatalf("Calibrate(%v, %d) unexpected error: %v", target, minMemoryKB, err)
 		}
 		if got != defaultMaxTime {
-			t.Errorf("Calibrate(%v, 256) time = %d, want %d", target, got, defaultMaxTime)
+			t.Errorf("Calibrate(%v, %d) time = %d, want %d", target, minMemoryKB, got, defaultMaxTime)
 		}
 	})
 }

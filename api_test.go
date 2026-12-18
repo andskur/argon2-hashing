@@ -69,15 +69,28 @@ func TestPackageNewHashRoundTrip(t *testing.T) {
 }
 
 func TestPackageCostValidation(t *testing.T) {
-	validHash, err := NewHash("pw", 1, 32)
+	validHash, err := NewHash("pw", 1, minMemoryKB)
 	if err != nil {
-		t.Fatalf("NewHash(1, 32) unexpected error: %v", err)
+		t.Fatalf("NewHash(1, %d) unexpected error: %v", minMemoryKB, err)
 	}
 	if err := Check(validHash, "pw"); err != nil {
 		t.Fatalf("Check(validHash) error = %v", err)
 	}
-	if rehash, err := NeedsRehash(validHash, 1, 32); err != nil || rehash {
-		t.Fatalf("NeedsRehash(validHash, 1, 32) = (%v, %v), want (false, nil)", rehash, err)
+	if rehash, err := NeedsRehash(validHash, 1, minMemoryKB); err != nil || rehash {
+		t.Fatalf("NeedsRehash(validHash, 1, %d) = (%v, %v), want (false, nil)", minMemoryKB, rehash, err)
+	}
+
+	// Low-memory stored hashes (created with Hasher) still verify and report cost
+	// via package-level Check and Cost.
+	lowMemHash, err := (&Hasher{Time: 1, MemoryKB: 32, Threads: RecommendedThreads}).NewHash("pw")
+	if err != nil {
+		t.Fatalf("Hasher.NewHash(1, 32) unexpected error: %v", err)
+	}
+	if err := Check(lowMemHash, "pw"); err != nil {
+		t.Errorf("Check(lowMemHash) = %v, want nil", err)
+	}
+	if tm, mem, thr, err := Cost(lowMemHash); err != nil || tm != 1 || mem != 32 || thr != RecommendedThreads {
+		t.Errorf("Cost(lowMemHash) = (%d, %d, %d, %v), want (1, 32, %d, nil)", tm, mem, thr, err, RecommendedThreads)
 	}
 
 	invalidCases := []struct {
@@ -89,8 +102,9 @@ func TestPackageCostValidation(t *testing.T) {
 		{"zero time", 0, RecommendedMemory, ErrInvalidParams},
 		{"zero memory", RecommendedTime, 0, ErrInvalidParams},
 		{"both zero", 0, 0, ErrInvalidParams},
-		{"memory below 8*RecommendedThreads", 1, 8*uint32(RecommendedThreads) - 1, ErrInvalidParams},
-		{"time above default max", defaultMaxTime + 1, 32, ErrHashTooCostly},
+		{"memory in MiB by mistake (64)", 1, 64, ErrInvalidParams},
+		{"memory one below minMemoryKB", 1, minMemoryKB - 1, ErrInvalidParams},
+		{"time above default max", defaultMaxTime + 1, minMemoryKB, ErrHashTooCostly},
 		{"memory above default max", 1, defaultMaxMemoryKB + 1, ErrHashTooCostly},
 	}
 
@@ -171,7 +185,8 @@ func TestPackageCheckAndCost(t *testing.T) {
 }
 
 func TestPackageNeedsRehash(t *testing.T) {
-	baseHash, err := NewHash("pw", 2, 128)
+	const baseMem uint32 = 32 * 1024
+	baseHash, err := NewHash("pw", 2, baseMem)
 	if err != nil {
 		t.Fatalf("NewHash() error = %v", err)
 	}
@@ -186,17 +201,18 @@ func TestPackageNeedsRehash(t *testing.T) {
 		memoryKB uint32
 		want     bool
 	}{
-		{"matching params", baseHash, 2, 128, false},
-		{"higher time", baseHash, 3, 128, true},
-		{"lower time", baseHash, 1, 128, true},
-		{"higher memory", baseHash, 2, 256, true},
-		{"lower memory", baseHash, 2, 64, true},
+		{"matching params", baseHash, 2, baseMem, false},
+		{"higher time", baseHash, 3, baseMem, true},
+		{"lower time", baseHash, 1, baseMem, true},
+		{"higher memory", baseHash, 2, 64 * 1024, true},
+		{"lower memory", baseHash, 2, minMemoryKB, true},
+		{"low-memory stored hash (m=256) needs rehash", "$argon2id$v=19$m=256,t=2,p=4$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", 2, minMemoryKB, true},
 		{"legacy v0.1 even with matching t/m", "argon2id$19$65536$3$2$6pAg+fVI2vB9uenAuOTK0A$VPg50e+vxRnvQ8dIFSg1HFNYHYcxEW+Dx47O6vipImU", 3, 65536, true},
-		{"threads != RecommendedThreads (p=1)", "$argon2id$v=19$m=256,t=2,p=1$c29tZXNhbHQ$nf65EOgLrQMR/uIPnA4rEsF5h7TKyQwu9U1bMCHGi/4", 2, 256, true},
-		{"threads != RecommendedThreads (p=2)", "$argon2id$v=19$m=256,t=2,p=2$c29tZXNhbHQ$bQk8UB/VmZZF4Oo79iDXuL5/0ttZwg2f/5U52iv1cDc", 2, 256, true},
-		{"16-byte key != 32", "$argon2id$v=19$m=128,t=2,p=4$c29tZXNhbHQ$" + key16, 2, 128, true},
-		{"48-byte key != 32", "$argon2id$v=19$m=128,t=2,p=4$c29tZXNhbHQ$" + key48, 2, 128, true},
-		{"peppered hash", "$argon2id$v=19$m=128,t=2,p=4,pepper=k1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", 2, 128, true},
+		{"threads != RecommendedThreads (p=1)", "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", 2, 65536, true},
+		{"threads != RecommendedThreads (p=2)", "$argon2id$v=19$m=32768,t=2,p=2$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", 2, 32768, true},
+		{"16-byte key != 32", "$argon2id$v=19$m=32768,t=2,p=4$c29tZXNhbHQ$" + key16, 2, 32768, true},
+		{"48-byte key != 32", "$argon2id$v=19$m=32768,t=2,p=4$c29tZXNhbHQ$" + key48, 2, 32768, true},
+		{"peppered hash", "$argon2id$v=19$m=32768,t=2,p=4,pepper=k1$c29tZXNhbHQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", 2, 32768, true},
 	}
 
 	for _, tc := range cases {
@@ -257,7 +273,7 @@ func TestPackageDefaultLimitsMutationResistance(t *testing.T) {
 	if _, err := NeedsRehash(overTimeHash, RecommendedTime, RecommendedMemory); !errors.Is(err, ErrHashTooCostly) {
 		t.Errorf("NeedsRehash(overTimeHash) err = %v, want ErrHashTooCostly", err)
 	}
-	if _, err := NewHash("password", defaultMaxTime+1, 32); !errors.Is(err, ErrHashTooCostly) {
+	if _, err := NewHash("password", defaultMaxTime+1, minMemoryKB); !errors.Is(err, ErrHashTooCostly) {
 		t.Errorf("NewHash(overTime) err = %v, want ErrHashTooCostly", err)
 	}
 }

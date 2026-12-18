@@ -334,7 +334,8 @@ func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
 		{"invalid Pepper previous bad ID", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: validKey, Previous: map[string][]byte{"BAD": validKey}}}, ErrInvalidParams},
 		{"invalid Pepper previous short key", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, Pepper: &Pepper{ID: "k1", Key: validKey, Previous: map[string][]byte{"k0": make([]byte, 8)}}}, ErrInvalidParams},
 		{"SaltLen below min", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 7}, ErrInvalidParams},
-		{"SaltLen above max", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 65}, ErrInvalidParams},
+		{"SaltLen above write max (49)", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 49}, ErrInvalidParams},
+		{"SaltLen above max (65)", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: 65}, ErrInvalidParams},
 		{"KeyLen below write min 16", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, KeyLen: 16}, ErrInvalidParams},
 		{"KeyLen below write min 31", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, KeyLen: 31}, ErrInvalidParams},
 		{"KeyLen above max", &Hasher{Time: 1, MemoryKB: 64, Threads: 1, KeyLen: 65}, ErrInvalidParams},
@@ -373,13 +374,13 @@ func TestNewHashErrorsAndValidationBeforeSalt(t *testing.T) {
 		t.Errorf("NewHash(MaxHashLen: 40) err = %v, want ErrHashTooCostly", err)
 	}
 
-	// Valid boundary lengths on write: SaltLen 8..64, KeyLen 32..64.
+	// Valid boundary lengths on write: SaltLen 8..48, KeyLen 32..64.
 	for _, tc := range []struct {
 		saltLen uint32
 		keyLen  uint32
 	}{
 		{8, 32},
-		{64, 64},
+		{48, 64},
 	} {
 		h := &Hasher{Time: 1, MemoryKB: 64, Threads: 1, SaltLen: tc.saltLen, KeyLen: tc.keyLen}
 		out, err := h.NewHash("password")

@@ -24,6 +24,7 @@ var updateGolden = flag.Bool("update", false, "update golden files in testdata")
 const (
 	testPHCCurrent = "$argon2id$v=19$m=65536,t=3,p=4$c29tZXNhbHQxMjM0NTY3OA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	testPHCLowCost = "$argon2id$v=19$m=32,t=1,p=4$c29tZXNhbHQxMjM0NTY3OA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+	testPHCMinCost = "$argon2id$v=19$m=19456,t=1,p=4$c29tZXNhbHQxMjM0NTY3OA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	testPHCPepper  = "$argon2id$v=19$m=65536,t=3,p=4,pepper=prod-1$c29tZXNhbHQxMjM0NTY3OA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 	testLegacyHash = "argon2id$19$65536$3$2$6pAg+fVI2vB9uenAuOTK0A$VPg50e+vxRnvQ8dIFSg1HFNYHYcxEW+Dx47O6vipImU"
 )
@@ -196,12 +197,23 @@ func TestGoldenRootAndHelp(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("low memory target flag rejected", func(t *testing.T) {
+		code, stdout, stderr := runCLI([]string{"inspect", testPHCCurrent, "-t", "1", "-m", "64"}, "")
+		if code != 2 || stdout != "" {
+			t.Fatalf("code=%d stdout=%q, want code 2 and empty stdout", code, stdout)
+		}
+		want := "inspect: memory cost -m must be at least 19456 KiB (19 MiB)\n"
+		if stderr != want {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	})
 }
 
 func TestGoldenHash(t *testing.T) {
 	t.Run("piped stdin success", func(t *testing.T) {
 		const pw = "correct horse battery staple"
-		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "32"}, pw+"\n")
+		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "19456"}, pw+"\n")
 		if code != 0 || stderr != "" {
 			t.Fatalf("hash failed: code=%d stderr=%q", code, stderr)
 		}
@@ -214,7 +226,7 @@ func TestGoldenHash(t *testing.T) {
 
 	t.Run("piped stdin CRLF and interior spaces", func(t *testing.T) {
 		const pw = "  leading and  interior spaces  "
-		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "32"}, pw+"\r\n")
+		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "19456"}, pw+"\r\n")
 		if code != 0 || stderr != "" {
 			t.Fatalf("hash failed: code=%d stderr=%q", code, stderr)
 		}
@@ -225,7 +237,7 @@ func TestGoldenHash(t *testing.T) {
 	})
 
 	t.Run("piped stdin strips only single trailing newline", func(t *testing.T) {
-		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "32"}, "pw\n\n")
+		code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "19456"}, "pw\n\n")
 		if code != 0 || stderr != "" {
 			t.Fatalf("hash failed: code=%d stderr=%q", code, stderr)
 		}
@@ -248,7 +260,7 @@ func TestGoldenHash(t *testing.T) {
 			{"lone CRLF", "\r\n"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
-				code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "32"}, tc.stdin)
+				code, stdout, stderr := runCLI([]string{"hash", "-t", "1", "-m", "19456"}, tc.stdin)
 				if code != 2 || stdout != "" {
 					t.Fatalf("code=%d stdout=%q, want code 2 and empty stdout", code, stdout)
 				}
@@ -263,7 +275,7 @@ func TestGoldenHash(t *testing.T) {
 		const pw = "peppered-secret"
 
 		code, stdout, stderr := runCLI(
-			[]string{"hash", "-t", "1", "-m", "32", "--pepper-file", pepperPath, "--pepper-id", "k1"},
+			[]string{"hash", "-t", "1", "-m", "19456", "--pepper-file", pepperPath, "--pepper-id", "k1"},
 			pw+"\n",
 		)
 		if code != 0 || stderr != "" {
@@ -285,7 +297,7 @@ func TestGoldenHash(t *testing.T) {
 		var outBuf, errBuf bytes.Buffer
 		const pw = "terminal-secret"
 		code := run(
-			[]string{"hash", "-t", "1", "-m", "32"},
+			[]string{"hash", "-t", "1", "-m", "19456"},
 			strings.NewReader(""),
 			func() bool { return true },
 			func() ([]byte, error) { return []byte(pw), nil },
@@ -308,7 +320,7 @@ func TestGoldenHash(t *testing.T) {
 	t.Run("terminal read error", func(t *testing.T) {
 		var outBuf, errBuf bytes.Buffer
 		code := run(
-			[]string{"hash", "-t", "1", "-m", "32"},
+			[]string{"hash", "-t", "1", "-m", "19456"},
 			strings.NewReader(""),
 			func() bool { return true },
 			func() ([]byte, error) { return nil, errors.New("tty error") },
@@ -329,18 +341,18 @@ func TestGoldenHash(t *testing.T) {
 	}{
 		{
 			name:       "positional password rejected",
-			args:       []string{"hash", "-t", "1", "-m", "32", "my-secret-password"},
+			args:       []string{"hash", "-t", "1", "-m", "19456", "my-secret-password"},
 			goldenName: "hash_positional_arg.stderr",
 			secret:     "my-secret-password",
 		},
 		{
 			name:       "zero time rejected",
-			args:       []string{"hash", "-t", "0", "-m", "32"},
+			args:       []string{"hash", "-t", "0", "-m", "19456"},
 			goldenName: "hash_zero_time.stderr",
 		},
 		{
 			name:       "low memory rejected",
-			args:       []string{"hash", "-t", "1", "-m", "16"},
+			args:       []string{"hash", "-t", "1", "-m", "64"},
 			goldenName: "hash_low_mem.stderr",
 		},
 		{
@@ -380,7 +392,7 @@ func TestGoldenHash(t *testing.T) {
 		shortKey := []byte("too-short-secret-key")
 		pepperPath := writePepperKeyFile(t, shortKey)
 		code, stdout, stderr := runCLI(
-			[]string{"hash", "-t", "1", "-m", "32", "--pepper-file", pepperPath, "--pepper-id", "k1"},
+			[]string{"hash", "-t", "1", "-m", "19456", "--pepper-file", pepperPath, "--pepper-id", "k1"},
 			"pw\n",
 		)
 		if code != 2 || stdout != "" {
@@ -394,14 +406,14 @@ func TestGoldenHash(t *testing.T) {
 
 	t.Run("missing pepper file and uint32 overflow and stdin limits", func(t *testing.T) {
 		code, stdout, stderr := runCLI(
-			[]string{"hash", "-t", "1", "-m", "32", "--pepper-file", filepath.Join(t.TempDir(), "missing.key"), "--pepper-id", "k1"},
+			[]string{"hash", "-t", "1", "-m", "19456", "--pepper-file", filepath.Join(t.TempDir(), "missing.key"), "--pepper-id", "k1"},
 			"pw\n",
 		)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "read pepper file:") {
 			t.Fatalf("missing pepper file: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
 
-		code, stdout, stderr = runCLI([]string{"hash", "-t", "4294967296", "-m", "32"}, "pw\n")
+		code, stdout, stderr = runCLI([]string{"hash", "-t", "4294967296", "-m", "19456"}, "pw\n")
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "uint32 range") {
 			t.Fatalf("time overflow: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -411,13 +423,13 @@ func TestGoldenHash(t *testing.T) {
 			t.Fatalf("memory overflow: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
 
-		code, stdout, stderr = runCLI([]string{"hash", "-t", "33", "-m", "32"}, "pw\n")
+		code, stdout, stderr = runCLI([]string{"hash", "-t", "33", "-m", "19456"}, "pw\n")
 		if code != 2 || stdout != "" || !strings.Contains(stderr, argon2.ErrHashTooCostly.Error()) {
 			t.Fatalf("costly time: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
 
 		oversize := strings.Repeat("a", maxPasswordInputBytes+1)
-		code, stdout, stderr = runCLI([]string{"hash", "-t", "1", "-m", "32"}, oversize)
+		code, stdout, stderr = runCLI([]string{"hash", "-t", "1", "-m", "19456"}, oversize)
 		if code != 2 || stdout != "" || !strings.Contains(stderr, "exceeds") {
 			t.Fatalf("oversize stdin: code=%d stdout=%q stderr=%q", code, stdout, stderr)
 		}
@@ -426,9 +438,9 @@ func TestGoldenHash(t *testing.T) {
 
 func TestGoldenVerify(t *testing.T) {
 	const pw = "verify-secret"
-	hash, err := argon2.NewHash(pw, 1, 32)
+	hash, err := (&argon2.Hasher{Time: 1, MemoryKB: 32, Threads: argon2.RecommendedThreads}).NewHash(pw)
 	if err != nil {
-		t.Fatalf("NewHash: %v", err)
+		t.Fatalf("Hasher.NewHash: %v", err)
 	}
 
 	bcryptRaw, err := bcrypt.GenerateFromPassword([]byte(pw), bcrypt.MinCost)
@@ -564,9 +576,9 @@ func TestGoldenVerify(t *testing.T) {
 	})
 
 	t.Run("empty password still accepted by verify", func(t *testing.T) {
-		emptyHash, err := argon2.NewHash("", 1, 32)
+		emptyHash, err := (&argon2.Hasher{Time: 1, MemoryKB: 32, Threads: argon2.RecommendedThreads}).NewHash("")
 		if err != nil {
-			t.Fatalf("NewHash(\"\"): %v", err)
+			t.Fatalf("Hasher.NewHash(\"\"): %v", err)
 		}
 		code, stdout, stderr := runCLI([]string{"verify", emptyHash}, "\n")
 		if code != 0 || stdout != "" || stderr != "" {
@@ -599,7 +611,7 @@ func TestGoldenVerify(t *testing.T) {
 
 func TestGoldenCalibrate(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		code, stdout, stderr := runCLI([]string{"calibrate", "-target", "20ms", "-m", "32"}, "")
+		code, stdout, stderr := runCLI([]string{"calibrate", "-target", "500ms", "-m", "19456"}, "")
 		if code != 0 || stderr != "" {
 			t.Fatalf("calibrate failed: code=%d stderr=%q", code, stderr)
 		}
@@ -635,7 +647,7 @@ func TestGoldenCalibrate(t *testing.T) {
 		}
 		assertGolden(t, "calibrate_bad_target.stderr", stderr)
 
-		code, _, stderr = runCLI([]string{"calibrate", "-m", "16"}, "")
+		code, _, stderr = runCLI([]string{"calibrate", "-m", "64"}, "")
 		if code != 2 {
 			t.Fatalf("code=%d, want 2", code)
 		}
@@ -682,7 +694,7 @@ func TestGoldenInspect(t *testing.T) {
 		},
 		{
 			name:       "PHC matches custom cost",
-			args:       []string{"inspect", "-t", "1", "-m", "32", testPHCLowCost},
+			args:       []string{"inspect", "-t", "1", "-m", "19456", testPHCMinCost},
 			wantCode:   0,
 			wantStdout: "inspect_phc_low_ok.stdout",
 		},
@@ -766,6 +778,17 @@ func TestGoldenInspect(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("low memory target flag rejected", func(t *testing.T) {
+		code, stdout, stderr := runCLI([]string{"inspect", testPHCCurrent, "-t", "1", "-m", "64"}, "")
+		if code != 2 || stdout != "" {
+			t.Fatalf("code=%d stdout=%q, want code 2 and empty stdout", code, stdout)
+		}
+		want := "inspect: memory cost -m must be at least 19456 KiB (19 MiB)\n"
+		if stderr != want {
+			t.Errorf("stderr = %q, want %q", stderr, want)
+		}
+	})
 }
 
 func TestCLIBinaryEndToEnd(t *testing.T) {
@@ -783,19 +806,19 @@ func TestCLIBinaryEndToEnd(t *testing.T) {
 	const pw = "e2e-binary-password"
 
 	// 1. hash
-	hashCmd := exec.Command(binPath, "hash", "-t", "1", "-m", "32")
+	hashCmd := exec.Command(binPath, "hash", "-t", "1", "-m", "19456")
 	hashCmd.Stdin = strings.NewReader(pw + "\n")
 	hashOut, err := hashCmd.Output()
 	if err != nil {
 		t.Fatalf("binary hash failed: %v", err)
 	}
 	hash := strings.TrimSpace(string(hashOut))
-	if !strings.HasPrefix(hash, "$argon2id$v=19$m=32,t=1,p=4$") {
+	if !strings.HasPrefix(hash, "$argon2id$v=19$m=19456,t=1,p=4$") {
 		t.Fatalf("unexpected hash output: %q", hash)
 	}
 
 	// 2. inspect
-	inspectCmd := exec.Command(binPath, "inspect", hash, "-t", "1", "-m", "32")
+	inspectCmd := exec.Command(binPath, "inspect", hash, "-t", "1", "-m", "19456")
 	inspectOut, err := inspectCmd.Output()
 	if err != nil {
 		t.Fatalf("binary inspect failed: %v", err)
@@ -827,7 +850,7 @@ func TestCLIBinaryEndToEnd(t *testing.T) {
 	}
 
 	// 6. calibrate (exit 0)
-	calCmd := exec.Command(binPath, "calibrate", "-target", "20ms", "-m", "32")
+	calCmd := exec.Command(binPath, "calibrate", "-target", "500ms", "-m", "19456")
 	calOut, err := calCmd.Output()
 	if err != nil {
 		t.Fatalf("binary calibrate failed: %v", err)

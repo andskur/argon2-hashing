@@ -86,6 +86,11 @@ func TestGenerateFromPassword(t *testing.T) {
 			password: []byte("qwerty123"),
 			p:        &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 4, SaltLength: 32, KeyLength: 64},
 		},
+		{
+			name:     "maximum valid SaltLength 48",
+			password: []byte("qwerty123"),
+			p:        &Params{Memory: 8 * 1024, Iterations: 1, Parallelism: 1, SaltLength: 48, KeyLength: 32},
+		},
 	}
 	for _, tt := range validTests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -151,7 +156,12 @@ func TestGenerateFromPassword(t *testing.T) {
 			wantErr: ErrInvalidParams,
 		},
 		{
-			name:    "invalid SaltLength above max",
+			name:    "invalid SaltLength above write max (49)",
+			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 49, KeyLength: 32},
+			wantErr: ErrInvalidParams,
+		},
+		{
+			name:    "invalid SaltLength above max (65)",
 			p:       &Params{Memory: 64 * 1024, Iterations: 3, Parallelism: 2, SaltLength: 65, KeyLength: 32},
 			wantErr: ErrInvalidParams,
 		},

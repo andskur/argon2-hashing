@@ -3,6 +3,6 @@ Usage:
 
 Flags:
   -t uint            Argon2id time cost (iterations, >= 1) (default 3)
-  -m uint            Argon2id memory cost in KiB (>= 32) (default 65536)
+  -m uint            Argon2id memory cost in KiB (>= 19456, 19 MiB) (default 65536)
   -pepper-file file  path to raw pepper key file (>= 32 bytes; read byte-for-byte, trailing newline included)
   -pepper-id id      pepper key identifier (1-16 chars, [a-z0-9-])

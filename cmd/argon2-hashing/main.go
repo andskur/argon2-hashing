@@ -17,7 +17,10 @@ import (
 	"golang.org/x/term"
 )
 
-const maxPasswordInputBytes = 1024 * 1024
+const (
+	maxPasswordInputBytes = 1024 * 1024
+	minMemoryKB           = 19 * 1024
+)
 
 func main() {
 	os.Exit(run(
@@ -480,9 +483,8 @@ func validateCostFlags(timeCost, memoryKB uint64) error {
 }
 
 func validateMemoryFlag(memoryKB uint64) error {
-	minMemory := 8 * uint64(argon2.RecommendedThreads)
-	if memoryKB < minMemory {
-		return fmt.Errorf("memory cost -m must be at least %d KiB", minMemory)
+	if memoryKB < minMemoryKB {
+		return fmt.Errorf("memory cost -m must be at least %d KiB (19 MiB)", minMemoryKB)
 	}
 	if memoryKB > math.MaxUint32 {
 		return fmt.Errorf("memory cost -m exceeds uint32 range")
@@ -563,7 +565,7 @@ func printHashUsage(w io.Writer) {
 
 Flags:
   -t uint            Argon2id time cost (iterations, >= 1) (default 3)
-  -m uint            Argon2id memory cost in KiB (>= 32) (default 65536)
+  -m uint            Argon2id memory cost in KiB (>= 19456, 19 MiB) (default 65536)
   -pepper-file file  path to raw pepper key file (>= 32 bytes; read byte-for-byte, trailing newline included)
   -pepper-id id      pepper key identifier (1-16 chars, [a-z0-9-])
 `)
@@ -586,7 +588,7 @@ func printCalibrateUsage(w io.Writer) {
 
 Flags:
   -target duration   target hashing duration (> 0) (default 500ms)
-  -m uint            Argon2id memory cost in KiB (>= 32) (default 65536)
+  -m uint            Argon2id memory cost in KiB (>= 19456, 19 MiB) (default 65536)
 `)
 }
 
@@ -596,7 +598,7 @@ func printInspectUsage(w io.Writer) {
 
 Flags:
   -t uint            target Argon2id time cost (>= 1) (default 3)
-  -m uint            target Argon2id memory cost in KiB (>= 32) (default 65536)
+  -m uint            target Argon2id memory cost in KiB (>= 19456, 19 MiB) (default 65536)
   -pepper-id id      active pepper ID for needs_rehash check (1-16 chars, [a-z0-9-])
 
 Without -pepper-id, any peppered hash reports needs_rehash: true.

@@ -42,6 +42,9 @@ func FuzzCheck(f *testing.F) {
 		{"$2y$04$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", "password"},
 		{"$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", "password"},
 		{"$2a$31$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy", "password"},
+		// Valid 48-byte (max write) and 49-byte (accepted on read) salt PHC hashes.
+		{"$argon2id$v=19$m=64,t=1,p=1$AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEB$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", "password"},
+		{"$argon2id$v=19$m=64,t=1,p=1$AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc", "password"},
 	}
 	for _, s := range extraSeeds {
 		f.Add(s.hash, s.password)
@@ -103,9 +106,12 @@ func FuzzRoundTrip(f *testing.F) {
 	f.Add("pässwörd-🔑-日本語", uint8(32), uint8(64))
 	f.Add(strings.Repeat("a1B2c3D4e5", 10), uint8(64), uint8(64))
 	f.Add("pw\x00with\x00nulls", uint8(16), uint8(32))
+	// saltSeed 40 -> 48 bytes (max write), 41 -> 49 bytes (ErrInvalidParams).
+	f.Add("salt-48-seed", uint8(48-minSaltLen), uint8(32))
+	f.Add("salt-49-seed", uint8(49-minSaltLen), uint8(32))
 
 	f.Fuzz(func(t *testing.T, password string, saltSeed, keySeed uint8) {
-		saltLen := minSaltLen + uint32(saltSeed)%(maxSaltLen-minSaltLen+1)
+		saltLen := minSaltLen + uint32(saltSeed)%(maxSaltLenWrite-minSaltLen+2)
 		keyLen := minKeyLenWrite + uint32(keySeed)%(maxKeyLen-minKeyLenWrite+1)
 
 		h := &Hasher{
@@ -117,8 +123,14 @@ func FuzzRoundTrip(f *testing.F) {
 		}
 
 		hash, err := h.NewHash(password)
+		if saltLen > maxSaltLenWrite {
+			if !errors.Is(err, ErrInvalidParams) {
+				t.Fatalf("NewHash(saltLen=%d) error = %v, want ErrInvalidParams", saltLen, err)
+			}
+			return
+		}
 		if err != nil {
-			t.Fatalf("NewHash() error = %v", err)
+			t.Fatalf("NewHash(saltLen=%d) error = %v", saltLen, err)
 		}
 
 		if err := h.Check(hash, password); err != nil {
