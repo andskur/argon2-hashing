@@ -160,13 +160,13 @@ func buildParsedHash(mStr, tStr, pStr, pepperID, saltStr, keyStr string, legacy 
 	if !isStrictRawStdBase64(saltStr) || !isStrictRawStdBase64(keyStr) {
 		return nil, ErrInvalidHash
 	}
-	if base64.RawStdEncoding.DecodedLen(len(saltStr)) > int(maxSaltLen) ||
+	if base64.RawStdEncoding.DecodedLen(len(saltStr)) > int(maxSaltLenRead) ||
 		base64.RawStdEncoding.DecodedLen(len(keyStr)) > int(maxKeyLen) {
 		return nil, ErrInvalidHash
 	}
 
 	salt, err := base64.RawStdEncoding.Strict().DecodeString(saltStr)
-	if err != nil || len(salt) < int(minSaltLen) || len(salt) > int(maxSaltLen) {
+	if err != nil || len(salt) < int(minSaltLen) || len(salt) > int(maxSaltLenRead) {
 		return nil, ErrInvalidHash
 	}
 	key, err := base64.RawStdEncoding.Strict().DecodeString(keyStr)

@@ -1,1 +1,1 @@
-$argon2id$v=19$m=32,t=1,p=4,pepper=k1$<SALT>$<KEY>
+$argon2id$v=19$m=19456,t=1,p=4,pepper=k1$<SALT>$<KEY>

@@ -68,7 +68,7 @@ func GenerateFromPassword(password []byte, p *Params) ([]byte, error) {
 	if err := p.Check(); err != nil {
 		return nil, err
 	}
-	if p.SaltLength > maxSaltLen || p.KeyLength > maxKeyLen ||
+	if p.SaltLength > maxSaltLenWrite || p.KeyLength > maxKeyLen ||
 		uint64(p.Memory) < 8*uint64(p.Parallelism) {
 		return nil, ErrInvalidParams
 	}

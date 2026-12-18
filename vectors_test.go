@@ -260,7 +260,7 @@ func TestLegacyV013Fixtures(t *testing.T) {
 					tm, mem, thr, fx.Time, fx.MemoryKB, fx.Threads)
 			}
 
-			rehash, err := NeedsRehash(fx.Hash, fx.Time, fx.MemoryKB)
+			rehash, err := NeedsRehash(fx.Hash, fx.Time, max(fx.MemoryKB, minMemoryKB))
 			if err != nil {
 				t.Fatalf("NeedsRehash(pkg) error = %v", err)
 			}

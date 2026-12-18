@@ -1,6 +1,6 @@
 variant: argon2id
 version: 19
-m: 32
+m: 19456
 t: 1
 p: 4
 salt_length: 16

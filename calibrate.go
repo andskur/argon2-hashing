@@ -25,11 +25,12 @@ const (
 // production hardware, never on the request path. Total execution time stays
 // under roughly four times t plus one warm-up pass at time cost 1.
 //
-// If t is not positive or memoryKB is below 8*RecommendedThreads (32 KiB),
-// Calibrate returns 0 and ErrInvalidParams. If memoryKB exceeds
-// 2 GiB (2*1024*1024 KiB), it returns 0 and ErrHashTooCostly. If a single
-// pass at time cost 1 already exceeds t, Calibrate returns 1 and
-// ErrCalibration.
+// If t is not positive or memoryKB is below 19 MiB (19456 KiB, OWASP minimum),
+// Calibrate returns 0 and ErrInvalidParams. This floor catches values passed in
+// MiB by mistake (such as 64 instead of 65536); callers that need lower memory
+// can benchmark with [Hasher] directly. If memoryKB exceeds 2 GiB
+// (2*1024*1024 KiB), it returns 0 and ErrHashTooCostly. If a single pass at
+// time cost 1 already exceeds t, Calibrate returns 1 and ErrCalibration.
 func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
 	return calibrateWith(t, memoryKB, func(timeCost uint32) stdtime.Duration {
 		start := stdtime.Now()
@@ -39,7 +40,7 @@ func Calibrate(t stdtime.Duration, memoryKB uint32) (time uint32, err error) {
 }
 
 func calibrateWith(t stdtime.Duration, memoryKB uint32, runPass func(timeCost uint32) stdtime.Duration) (uint32, error) {
-	if t <= 0 || uint64(memoryKB) < 8*uint64(RecommendedThreads) {
+	if t <= 0 || memoryKB < minMemoryKB {
 		return 0, ErrInvalidParams
 	}
 	if memoryKB > defaultMaxMemoryKB {

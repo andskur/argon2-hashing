@@ -25,11 +25,12 @@ const (
 	defaultSaltLen uint32 = 16
 	defaultKeyLen  uint32 = 32
 
-	minSaltLen     uint32 = 8
-	maxSaltLen     uint32 = 64
-	minKeyLenRead  uint32 = 16
-	minKeyLenWrite uint32 = 32
-	maxKeyLen      uint32 = 64
+	minSaltLen      uint32 = 8
+	maxSaltLenWrite uint32 = 48
+	maxSaltLenRead  uint32 = 64
+	minKeyLenRead   uint32 = 16
+	minKeyLenWrite  uint32 = 32
+	maxKeyLen       uint32 = 64
 
 	defaultMaxMemoryKB   uint32 = 2 * 1024 * 1024 // 2 GiB in KiB
 	defaultMaxTime       uint32 = 32
@@ -45,7 +46,7 @@ type Hasher struct {
 	Time     uint32 // 0 means RecommendedTime
 	MemoryKB uint32 // 0 means RecommendedMemory
 	Threads  uint8  // 0 means RecommendedThreads
-	SaltLen  uint32 // 0 means 16
+	SaltLen  uint32 // 0 means 16; valid range 8 to 48
 	KeyLen   uint32 // 0 means 32; minimum 32 on write
 
 	Pepper *Pepper
@@ -191,7 +192,7 @@ func (h *Hasher) NewHash(password string) (string, error) {
 	}
 
 	if cfg.threads < 1 || cfg.timeCost < 1 ||
-		cfg.saltLen < minSaltLen || cfg.saltLen > maxSaltLen ||
+		cfg.saltLen < minSaltLen || cfg.saltLen > maxSaltLenWrite ||
 		cfg.keyLen < minKeyLenWrite || cfg.keyLen > maxKeyLen {
 		return "", ErrInvalidParams
 	}
